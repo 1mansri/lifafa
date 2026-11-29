@@ -1,0 +1,14 @@
+# Start with:  docker compose up --build
+# Then open:   http://localhost:3000
+#
+# No keys are required. To use Wispr for speech recognition, put
+# WISPR_API_KEY in a .env file next to this one (see .env.example).
+services:
+  lifafa:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      WISPR_API_KEY: ${WISPR_API_KEY:-}
+      WISPR_API_URL: ${WISPR_API_URL:-}
+    restart: unless-stopped

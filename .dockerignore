@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.env
+.env.*
+.playwright-mcp
+docs
+tests
+design-demos
+*.md
+Dockerfile
+docker-compose.yml

@@ -1,0 +1,8 @@
+<!doctype html>
+<!-- Screenshot harness: headless Chrome will not lay a window out narrower than 500px,
+     so shot.sh at 390 crops a 500px layout. This frame gives dir-2.html a true 390px viewport. -->
+<html><head><meta charset="utf-8"><title>dir-2 at 390</title>
+<style>html,body{margin:0;background:#13100D}iframe{display:block;border:0;width:390px;height:100vh}</style>
+</head><body><iframe id="f" title="Lifafa at 390"></iframe>
+<script>document.getElementById('f').src = 'dir-2.html' + location.search;</script>
+</body></html>

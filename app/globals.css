@@ -1,49 +1,167 @@
+/*
+  Lifafa design tokens: "Shagun card".
+
+  Colour, 60-30-10:
+    60  quiet rose-grey page and white cards        --page, --card, --sunk
+    30  rani pink, the shagun envelope's colour     --rani* (the night's total block, field tags)
+    10  small signals only                          --mehendi (written), --marigold (a question waiting)
+  Rani pink is the colour of the shagun envelope and the bride, so it owns the one big block;
+  the page stays calm so money reads calm.
+
+  Type: Anek Devanagari (Ek Type) for Latin and Devanagari alike, with its width axis for
+  the big numbers and tabular figures for every amount.
+*/
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+
+  --page: #f4f1f1;
+  --card: #ffffff;
+  --sunk: #f8f5f5;
+  --chip: #eae4e5;
+  --ink: #1d1517;
+  --ink-2: #564b4e;
+  --ink-3: #6c6164;
+  --line: #ece5e6;
+  --line-2: #ded5d7;
+
+  --rani: #c2205c;
+  --rani-flap: #a91a50;
+  --rani-band: #9e184b;
+  --rani-tint: #fcedf2;
+  --rani-edge: #f3d3df;
+  --rani-text: #a3184c;
+  --on-rani: #ffffff;
+  --on-rani-2: #ffe6ee;
+
+  --marigold: #f4a81d;
+  --marigold-tint: #fff4de;
+  --marigold-line: #e9b04a;
+  --marigold-ink: #7a4a00;
+
+  --mehendi: #3b6a1c;
+  --mehendi-tint: #e8f1dc;
+
+  --kumkum: #a8321f;
+  --kumkum-tint: #fbe9e5;
+
+  --font: "Anek Devanagari", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif;
+
+  --r-card: 28px;
+  --r-inner: 22px;
+  --r-control: 12px;
+  --gutter: 32px;
+  --shadow-card: 0 1px 0 rgb(29 21 23 / 0.04), 0 12px 32px -18px rgb(29 21 23 / 0.18);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-@media (prefers-color-scheme: dark) {
+@media (max-width: 760px) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --gutter: 16px;
+    --r-card: 24px;
   }
 }
 
-html {
-  height: 100%;
-}
-
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100svh;
+  overflow-x: clip;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 760px) {
+  body {
+    font-size: 16px;
+    /* Room for the fixed mic dock at the bottom. */
+    padding-bottom: calc(var(--dock-h, 89px) + 8px);
+  }
+}
+
+button,
+input,
+summary {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 a {
   color: inherit;
-  text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
+ol,
+ul {
+  list-style: none;
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Icons: one set (Lucide), never shrinking, sized by the component that uses them. */
+svg.lucide {
+  flex: none;
+}
+
+/* Focus and anchor scrolling stop short of the phone's mic dock. */
+@media (max-width: 760px) {
   html {
-    color-scheme: dark;
+    scroll-padding-bottom: calc(var(--dock-h, 96px) + 16px);
   }
 }

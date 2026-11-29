@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lifafa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wdth,wght@75..125,300..800&family=Anek+Latin:wdth,wght@75..125,300..800&display=swap" rel="stylesheet">
+<style>
+/* Colour: rani pink is the shagun-envelope and bridal colour, so it owns the one big block (the night's total);
+   the page stays a quiet rose-grey so money reads calm, and mehendi green / marigold appear only as small signals
+   (confirmed entry / a question waiting). */
+:root{
+  --page:#F4F1F1;
+  --card:#FFFFFF;
+  --sunk:#F8F5F5;
+  --ink:#1D1517;
+  --ink-2:#564B4E;
+  --ink-3:#6C6164;
+  --line:#ECE5E6;
+  --line-2:#DED5D7;
+
+  --rani:#C2205C;
+  --rani-flap:#A91A50;
+  --rani-band:#9E184B;
+  --rani-tint:#FCEDF2;
+  --rani-text:#A3184C;
+  --on-rani:#FFFFFF;
+  --on-rani-2:#FFE6EE;
+
+  --marigold:#F4A81D;
+  --marigold-tint:#FFF4DE;
+  --marigold-line:#E9B04A;
+  --marigold-ink:#7A4A00;
+
+  --mehendi:#3B6A1C;
+  --mehendi-tint:#E8F1DC;
+
+  --font:"Anek Latin","Anek Devanagari",system-ui,sans-serif;
+  --font-hi:"Anek Devanagari","Anek Latin",system-ui,sans-serif;
+  --r-card:28px;
+  --gutter:32px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--page);color:var(--ink);
+  font-family:var(--font);font-size:15px;line-height:1.45;
+  font-synthesis:none;-webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+ol,ul{list-style:none}
+[lang="hi"]{font-family:var(--font-hi)}
+.num{font-variant-numeric:tabular-nums}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* icons: one set, sized to the text they sit beside */
+svg.lucide{width:16px;height:16px;flex:none;stroke-width:2}
+svg.lucide.i14{width:14px;height:14px}
+svg.lucide.i18{width:18px;height:18px}
+svg.lucide.i20{width:20px;height:20px}
+svg.lucide.i24{width:24px;height:24px}
+svg.lucide.i44{width:44px;height:44px;stroke-width:1.75}
+/* every icon + text pair: inline-flex, centred, fixed gap; text trimmed to cap height so it centres optically */
+.ix{display:inline-flex;align-items:center;gap:8px}
+.ix > span{text-box:trim-both cap alphabetic}
+
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--gutter)}
+
+/* ---------- header ---------- */
+.top{height:76px}
+.top .wrap{height:100%;display:flex;align-items:center;gap:20px}
+.brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.mark{width:36px;height:36px;border-radius:11px;background:var(--rani);display:grid;place-items:center;flex:none}
+.mark svg{width:22px;height:22px}
+.brand-text{display:inline-flex;align-items:baseline;gap:10px;line-height:1}
+.brand-name{font-size:22px;font-weight:700;font-stretch:108%;letter-spacing:-.01em}
+.brand-hi{font-size:15px;color:var(--ink-3);font-weight:500}
+.sep{width:1px;height:24px;background:var(--line-2);flex:none}
+.wedding{display:inline-flex;align-items:baseline;gap:10px}
+.w-name{font-size:16px;font-weight:600}
+.w-date{font-size:14px;color:var(--ink-3)}
+.controls{margin-left:auto;display:flex;align-items:center;gap:8px}
+.seg{display:inline-flex;height:40px;padding:3px;border-radius:12px;background:#EAE4E5}
+.seg button{height:34px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center}
+.seg button > span{text-box:trim-both cap alphabetic}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(29,21,23,.12)}
+.icon-btn{width:40px;height:40px;border-radius:12px;background:#EAE4E5;display:inline-grid;place-items:center;color:var(--ink)}
+.icon-btn:hover,.seg button:hover{color:var(--ink)}
+
+/* ---------- app grid ---------- */
+.app{display:grid;grid-template-columns:minmax(0,1fr) 528px;gap:20px;align-items:stretch;padding-bottom:40px}
+.side{display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border-radius:var(--r-card);box-shadow:0 1px 0 rgba(29,21,23,.04),0 12px 32px -18px rgba(29,21,23,.18)}
+
+/* ---------- voice card ---------- */
+.voice{display:flex;flex-direction:column;padding:22px 28px 0;overflow:hidden}
+.voice-top{display:flex;align-items:center;gap:12px;min-height:24px}
+.engine{font-size:13px;font-weight:600;color:var(--ink-2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mehendi);box-shadow:0 0 0 3px var(--mehendi-tint);flex:none}
+.engine-note{font-size:13px;color:var(--ink-3)}
+.voice-main{display:grid;grid-template-columns:176px minmax(0,1fr);gap:28px;margin-top:20px;align-items:stretch}
+.mic-wrap{display:flex;flex-direction:column;align-items:center;text-align:center}
+.mic{width:144px;height:144px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;
+  box-shadow:0 0 0 8px var(--sunk),0 18px 30px -14px rgba(29,21,23,.55);transition:transform .15s ease}
+.mic:hover{transform:scale(1.02)}
+.mic:active{transform:scale(.98)}
+.mic.listening{box-shadow:0 0 0 8px var(--rani-tint),0 0 0 14px rgba(194,32,92,.18),0 18px 30px -14px rgba(29,21,23,.55)}
+.mic-label{margin-top:20px;font-size:16px;font-weight:600}
+.mic-hint{margin-top:6px;font-size:13px;color:var(--ink-3);display:inline-flex;align-items:center;gap:6px}
+kbd{font-family:inherit;font-size:12px;font-weight:600;color:var(--ink-2);height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--line-2);border-bottom-width:2px;display:inline-flex;align-items:center;background:var(--card)}
+kbd > span{text-box:trim-both cap alphabetic}
+
+.heard-col{display:flex;flex-direction:column;justify-content:center;padding-bottom:48px;min-width:0}
+.heard-label{font-size:13px;color:var(--ink-3);font-weight:500}
+.heard{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:14px;row-gap:10px;margin-top:12px}
+.tok{display:inline-flex;flex-direction:column;gap:8px}
+.tok .w{font-family:var(--font-hi);font-size:42px;line-height:1.2;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tok .t{border-top:3px solid var(--rani);padding-top:6px;font-size:12px;font-weight:600;color:var(--rani-text);line-height:1}
+.tok.gap .w{width:72px;height:50px;border:2px dashed var(--marigold-line);border-radius:12px;background:var(--marigold-tint);margin-top:2px}
+.tok.gap .t{border-top-color:var(--marigold);color:var(--marigold-ink)}
+
+.type-row{display:flex;gap:10px;margin-bottom:20px}
+.field{flex:1;display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--sunk);border:1px solid var(--line);color:var(--ink-3)}
+.field:focus-within{border-color:var(--ink-3);background:var(--card)}
+.field input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:15px;color:var(--ink);height:100%}
+.field input::placeholder{color:var(--ink-3)}
+.btn{height:48px;padding:0 20px;border-radius:14px;font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px;flex:none}
+.btn > span{text-box:trim-both cap alphabetic}
+.btn-ink{background:var(--ink);color:#fff}
+.btn-ink:hover{background:#3a2e31}
+
+/* slip */
+.slip,.ask{margin-top:24px;border:1px solid var(--line-2);border-radius:22px;background:var(--card)}
+.slip{padding:22px 28px 24px}
+.slip-head{display:flex;align-items:center;justify-content:space-between}
+.chip{height:30px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:600;gap:6px}
+.chip.ok{background:var(--mehendi-tint);color:var(--mehendi)}
+.slip-time{font-size:13px;color:var(--ink-3)}
+.fields{display:grid;grid-template-columns:1.1fr 1fr .8fr 1.25fr;margin-top:20px}
+.fields > div{padding:2px 0 2px 22px;border-left:1px solid var(--line);min-width:0;display:flex;flex-direction:column}
+.fields > div:first-child{padding-left:0;border-left:0}
+.fields dt{font-size:13px;font-weight:600;color:var(--ink-3);line-height:1}
+.fields dt.tagged{color:var(--rani-text)}
+.fields dd{margin-top:auto;padding-top:12px;font-size:32px;font-weight:600;line-height:1.15;white-space:nowrap}
+.fields .amt dd{font-size:48px;font-weight:700;font-stretch:110%;letter-spacing:-.015em;line-height:1;padding-top:10px}
+.slip-foot{display:flex;flex-direction:column;gap:14px;margin-top:22px;padding-top:20px;border-top:1px dashed var(--line-2)}
+.history{display:flex;align-items:center;gap:12px}
+.round{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--sunk);color:var(--ink-2)}
+.round.ink{background:var(--ink);color:#fff}
+.round.mari{background:var(--marigold);color:#3d2400}
+.h-k{font-size:12px;font-weight:600;color:var(--ink-3);line-height:1}
+.h-v{margin-top:7px;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.h-v b{font-size:20px;font-weight:700;font-stretch:108%}
+.h-v span{font-size:14px;color:var(--ink-2)}
+.reply{display:flex;align-items:center;gap:14px;background:var(--sunk);border-radius:18px;padding:12px 18px 12px 12px;min-width:0}
+.reply p{font-size:23px;font-weight:500;line-height:1.3}
+.reply .round{width:44px;height:44px}
+
+/* ask */
+.ask{padding:0;overflow:hidden;border-color:var(--marigold-line)}
+.ask-q{display:flex;align-items:center;gap:14px;padding:15px 28px 15px 24px;background:var(--marigold-tint)}
+.ask-q .q{font-size:28px;font-weight:600;line-height:1.25;text-wrap:balance}
+.ask-q .q-sub{font-size:14px;color:var(--ink-2);margin-top:2px}
+.ask-body{padding:16px 28px 18px;display:flex;flex-direction:column}
+.fields.draft{margin-top:0}
+.fields.draft dd{font-size:24px;padding-top:10px}
+.fields.draft .amt dd{font-size:30px}
+.fields dd.missing{display:grid;place-items:center;align-self:flex-start;width:56px;height:34px;margin-top:auto;padding:0;border:2px dashed var(--marigold-line);border-radius:10px;background:var(--marigold-tint);color:var(--marigold-ink);font-size:18px;font-weight:700}
+.fields dt.need{color:var(--marigold-ink)}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.choice{display:flex;flex-direction:column;gap:10px;text-align:left;padding:14px 18px;border-radius:18px;border:1.5px solid var(--line-2);background:var(--card);transition:border-color .15s ease,background .15s ease}
+.choice:hover{border-color:var(--ink)}
+.choice.lead{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.c-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%}
+.c-name{font-size:22px;font-weight:600;line-height:1.1}
+.c-amt{font-size:22px;font-weight:700;font-stretch:108%;line-height:1.1}
+.c-when{font-size:14px;color:var(--ink-2)}
+.c-k{font-size:13px;color:var(--ink-3)}
+.ask-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px}
+.btn-line{height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line-2);font-size:15px;font-weight:600;color:var(--ink)}
+.btn-line:hover{border-color:var(--ink-3)}
+.hint{font-size:15px;color:var(--ink-2)}
+.hint b{color:var(--ink);font-weight:600}
+
+/* demo stepper: a slim bar attached to the bottom of the voice card */
+.demo{margin:auto -28px 0;display:flex;align-items:center;gap:16px;padding:12px 16px 12px 28px;background:var(--sunk);border-top:1px solid var(--line)}
+.voice > .slip, .voice > .ask{margin-bottom:20px}
+.step-badge{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line-2);background:var(--card);font-size:13px;font-weight:600;color:var(--ink-2);gap:6px}
+.step-badge b{color:var(--ink)}
+.demo-text{display:flex;align-items:baseline;gap:12px;min-width:0;flex:1}
+.demo-title{font-size:15px;font-weight:600;white-space:nowrap}
+.demo-say{font-size:15px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demo-ctl{display:flex;align-items:center;gap:6px}
+.sq{width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--card);display:grid;place-items:center;color:var(--ink)}
+.sq:hover{border-color:var(--ink-3)}
+.demo .btn{height:40px;padding:0 16px;border-radius:12px;font-size:14px}
+
+/* ---------- envelope: the night's total ---------- */
+.envelope{position:relative;overflow:hidden;border-radius:var(--r-card);background-color:var(--rani);color:var(--on-rani);
+  background-image:radial-gradient(circle at center,rgba(255,255,255,.085) 1.3px,transparent 1.8px),radial-gradient(circle at center,rgba(255,255,255,.085) 1.3px,transparent 1.8px);
+  background-size:18px 18px;background-position:0 0,9px 9px;
+  box-shadow:0 22px 40px -24px rgba(162,24,76,.7)}
+.flap{position:absolute;inset:0 0 auto 0;width:100%;height:78px;display:block}
+.flap .f{fill:var(--rani-flap)}
+.flap .e{fill:none;stroke:rgba(255,255,255,.28);stroke-width:1;vector-effect:non-scaling-stroke}
+.seal{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;background:var(--marigold);
+  color:#4a0d22;display:grid;place-items:center;font-family:var(--font-hi);font-size:15px;font-weight:700;line-height:1;
+  box-shadow:0 0 0 4px rgba(244,168,29,.28),0 4px 10px rgba(80,0,24,.35)}
+.seal span{text-box:trim-both cap alphabetic;transform:translateY(1px)}
+.env-body{position:relative;padding:112px 30px 0}
+.env-to{display:none}
+.env-k{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:600;color:var(--on-rani-2)}
+.env-total{font-size:96px;font-weight:700;font-stretch:114%;letter-spacing:-.015em;line-height:.9;margin-top:10px;font-variant-numeric:tabular-nums}
+.env-split{display:grid;grid-template-columns:repeat(3,1fr);margin-top:26px;padding:18px 0 22px;border-top:1px solid rgba(255,255,255,.24)}
+.env-split > div{display:flex;flex-direction:column;gap:10px}
+.env-split .k{font-size:14px;color:var(--on-rani-2);font-weight:500}
+.env-split .v{font-size:24px;font-weight:700;font-stretch:108%;line-height:1;font-variant-numeric:tabular-nums}
+.env-split .v small{font-size:15px;font-weight:500;color:var(--on-rani-2);font-stretch:100%;margin-left:4px}
+.env-foot{position:relative;display:flex;align-items:center;justify-content:space-between;padding:14px 30px;background:var(--rani-band);font-size:15px}
+.env-foot .ix{font-weight:600}
+
+/* ---------- register ---------- */
+.register{padding:20px 22px 12px;flex:1}
+.reg-head{display:flex;align-items:center;gap:10px}
+.reg-head h2{font-size:19px;font-weight:700;letter-spacing:-.005em}
+.reg-count{font-size:14px;color:var(--ink-3)}
+.reg-actions{margin-left:auto;display:flex;gap:6px}
+.btn-ghost{height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line-2);font-size:14px;font-weight:600;color:var(--ink)}
+.btn-ghost:hover{border-color:var(--ink-3)}
+.reg-cols,.row{display:grid;grid-template-columns:minmax(0,1fr) 64px 84px 112px;align-items:center;column-gap:10px}
+.reg-cols{margin-top:16px;padding:0 10px 8px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.reg-cols span:nth-child(n+3){text-align:right}
+.reg-cols span:nth-child(2){text-align:left}
+.row{min-height:56px;padding:0 10px;border-top:1px solid var(--line)}
+.row.fresh{background:var(--rani-tint);border-radius:14px;border-top-color:transparent}
+.row.fresh + .row{border-top-color:transparent}
+.who{display:flex;align-items:center;gap:12px;min-width:0}
+.tile{width:36px;height:36px;border-radius:11px;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-2);flex:none}
+.row.fresh .tile{background:#fff;border-color:#F3D3DF;color:var(--rani-text)}
+.who b{display:block;font-size:16px;font-weight:600;line-height:1.2}
+.who small{display:block;font-size:13px;color:var(--ink-3);line-height:1.3;margin-top:1px}
+.r-time{font-size:13px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.r-amt{text-align:right;font-size:17px;font-weight:700;font-stretch:106%;font-variant-numeric:tabular-nums}
+.r-last{text-align:right;font-size:14px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.r-last.new{color:var(--ink-3);font-size:13px}
+.r-meta-time{display:none}
+
+/* ---------- how it works ---------- */
+.how{padding:64px 0 88px}
+.how-head{display:flex;align-items:flex-end;justify-content:space-between;gap:48px}
+.how h2{font-size:56px;font-weight:700;font-stretch:108%;line-height:1.02;letter-spacing:-.02em;text-wrap:balance}
+.lede{font-size:19px;line-height:1.45;color:var(--ink-2);max-width:34ch;text-wrap:pretty;padding-bottom:4px}
+.how-vis{margin-top:40px}
+.facts{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px 32px}
+.facts li{font-size:15px;font-weight:500;color:var(--ink)}
+.facts .round{width:36px;height:36px;background:var(--card);border:1px solid var(--line)}
+.facts li.ix{gap:12px}
+
+.flow{display:grid;grid-template-columns:1fr 36px 1fr 36px 1fr;align-items:stretch}
+.fstep{display:flex;flex-direction:column;gap:14px;min-width:0}
+.fh{font-size:18px;font-weight:600;gap:10px}
+.n{width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center;flex:none;font-variant-numeric:tabular-nums}
+.n > span{text-box:trim-both cap alphabetic}
+.farrow{display:grid;place-items:center;padding-top:42px;color:var(--ink-3)}
+.fcard{flex:1;border-radius:22px;background:var(--card);padding:22px;min-height:236px;box-shadow:0 1px 0 rgba(29,21,23,.04),0 12px 32px -20px rgba(29,21,23,.2)}
+.fcard.dark{background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:space-between}
+.wave{display:flex;align-items:center;gap:4px;height:48px}
+.wave i{display:block;width:5px;border-radius:3px;background:rgba(255,255,255,.85)}
+.fcard.dark .round{background:rgba(255,255,255,.12);color:#fff}
+.fcard.dark p{font-size:28px;font-weight:600;line-height:1.3;text-wrap:balance}
+.fcard.parsed{display:flex;flex-direction:column;justify-content:space-between;padding-top:10px;padding-bottom:10px}
+.parse{flex:1;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line)}
+.parse:first-child{border-top:0}
+.parse span[lang]{font-size:24px;font-weight:600;line-height:1.3;white-space:nowrap}
+.tag{height:26px;padding:0 10px;border-radius:8px;background:var(--rani-tint);color:var(--rani-text);font-size:13px;font-weight:600;display:inline-flex;align-items:center;flex:none}
+.tag > span{text-box:trim-both cap alphabetic}
+.mini{display:flex;flex-direction:column;gap:12px}
+.mini .chip{align-self:flex-start}
+.mini dl{display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:9px;align-items:baseline}
+.mini dt{font-size:13px;color:var(--ink-3);font-weight:600}
+.mini dd{font-size:19px;font-weight:600;text-align:right;white-space:nowrap}
+.mini dd.big{font-size:26px;font-weight:700;font-stretch:110%}
+.mini .last{margin-top:2px;padding-top:12px;border-top:1px dashed var(--line-2);font-size:14px;color:var(--ink-2);display:flex;justify-content:space-between}
+.mini .last b{color:var(--ink);font-weight:700}
+
+.asks{margin-top:20px;border-radius:22px;background:var(--card);padding:22px 24px;display:grid;grid-template-columns:auto auto auto auto auto;justify-content:space-between;align-items:end;column-gap:16px;
+  box-shadow:0 1px 0 rgba(29,21,23,.04),0 12px 32px -20px rgba(29,21,23,.2)}
+.asks .farrow{padding-top:0;height:52px}
+.said{display:flex;flex-direction:column;gap:8px}
+.said .k,.qb .k,.pick .k{font-size:12px;font-weight:600;color:var(--ink-3)}
+.pill{height:52px;padding:0 18px;border-radius:14px;background:var(--sunk);border:1px solid var(--line);font-size:21px;font-weight:600;gap:10px;color:var(--ink);white-space:nowrap}
+.pill svg{color:var(--ink-3)}
+.qb{display:flex;flex-direction:column;gap:8px;min-width:0}
+.qbub{display:flex;align-items:center;gap:12px;height:52px;padding:0 20px 0 8px;border-radius:16px;background:var(--marigold-tint);border:1px solid #F3D9A6}
+.qbub p{font-size:20px;font-weight:600;line-height:1.3}
+.pick{display:flex;flex-direction:column;gap:8px}
+.pick-row{display:flex;gap:8px}
+.opt{height:52px;padding:0 16px;border-radius:12px;border:1px solid var(--line-2);font-size:15px;font-weight:600;gap:6px;white-space:nowrap}
+.opt.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.asks-hint{grid-column:1/-1;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:15px;color:var(--ink-2)}
+.asks-hint b{color:var(--ink);font-weight:600}
+
+/* phone dock */
+.dock{display:none}
+
+/* state switching */
+body[data-state="ask"] .entry-only{display:none !important}
+body:not([data-state="ask"]) .ask-only{display:none !important}
+
+/* ---------- tablet ---------- */
+@media (max-width:1180px){
+  .app{grid-template-columns:minmax(0,1fr) 440px}
+  .env-total{font-size:80px}
+  .how-head{flex-direction:column;align-items:flex-start;gap:16px}
+}
+
+/* ---------- phone ---------- */
+@media (max-width:760px){
+  :root{--gutter:16px;--r-card:24px}
+  body{font-size:16px;padding-bottom:104px}
+  .top{height:64px}
+  .top .wrap{gap:12px}
+  .brand-hi,.sep,.wedding{display:none}
+  .brand-name{font-size:21px}
+  .seg{height:48px;padding:2px}
+  .seg button{height:44px;padding:0 12px;font-size:15px;border-radius:10px}
+  .icon-btn{width:48px;height:48px}
+  .field input{font-size:16px}
+  .demo-say,.hint,.facts li{font-size:16px}
+
+  .app{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
+  .side{display:contents}
+  .envelope{order:1}
+  .voice{order:2}
+  .register{order:3}
+
+  /* envelope, compact */
+  .flap{height:46px}
+  .seal{top:24px;width:38px;height:38px;font-size:13px;box-shadow:0 0 0 3px rgba(244,168,29,.28),0 3px 8px rgba(80,0,24,.35)}
+  .env-body{padding:16px 20px 0}
+  .env-to{display:inline;font-size:14px;color:var(--on-rani-2);font-weight:500}
+  .env-k{margin-top:52px;font-size:14px;line-height:1.2}
+  .env-total{font-size:58px;margin-top:6px}
+  .env-split{margin-top:16px;padding:12px 0 14px}
+  .env-split > div{gap:8px}
+  .env-split .k{font-size:13px;gap:6px}
+  .env-split .v{font-size:19px}
+  .env-split .v small{font-size:13px}
+  .env-foot{padding:10px 20px;font-size:14px}
+
+  /* voice card: heard, slip, type, demo; the mic moves to the bottom dock */
+  .voice{padding:18px 18px 0}
+  .voice-main{display:contents}
+  .mic-wrap{display:none}
+  .heard-col{display:contents}
+  .heard-block{order:1}
+  .slip,.ask{order:2}
+  .type-row{order:3;margin-bottom:16px}
+  .voice-top{order:4;margin-bottom:14px}
+  .demo{order:5}
+  .voice > .slip,.voice > .ask{margin:16px 0 16px}
+  .heard{margin-top:8px;column-gap:10px}
+  .tok{gap:6px}
+  .tok .w{font-size:23px;line-height:1.25}
+  .tok .t{border-top-width:2px;padding-top:5px}
+  .tok.gap .w{width:44px;height:29px;border-radius:9px}
+
+  .slip{padding:14px 16px 16px}
+  .chip{height:28px;font-size:13px}
+  .fields{grid-template-columns:1fr 1fr;row-gap:14px;margin-top:14px}
+  .fields > div:nth-child(3){padding-left:0;border-left:0}
+  .fields dd{font-size:23px;padding-top:8px}
+  .fields .amt dd{font-size:32px;padding-top:6px}
+  .slip-foot{gap:12px;margin-top:14px;padding-top:14px}
+  .history .round{width:36px;height:36px}
+  .h-v{flex-wrap:wrap;row-gap:2px}
+  .reply{padding:10px 14px 10px 10px}
+  .reply .round{width:36px;height:36px}
+  .reply p{font-size:19px}
+
+  .ask-q{padding:14px 16px;align-items:center;gap:12px}
+  .ask-q .round{width:36px;height:36px}
+  .ask-q .q{font-size:22px}
+  .ask-q .q-sub{font-size:14px}
+  .ask-body{padding:14px 16px 16px}
+  .choices{order:1;grid-template-columns:1fr;gap:10px;margin-top:0}
+  .ask-foot{order:2}
+  .fields.draft{order:3;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line-2);grid-template-columns:repeat(4,auto);column-gap:0}
+  .fields.draft > div{padding-left:12px}
+  .fields.draft > div:first-child{padding-left:0}
+  .fields.draft > div:nth-child(3){padding-left:12px;border-left:1px solid var(--line)}
+  .fields.draft dd{font-size:18px}
+  .fields.draft .amt dd{font-size:20px}
+  .fields.draft dd.missing{width:40px;height:28px;font-size:16px}
+  .choice{padding:12px 16px;gap:6px}
+  .c-name,.c-amt{font-size:20px}
+  .ask-foot{flex-wrap:wrap;gap:10px;margin-top:12px}
+  .ask-foot .hint{order:-1;width:100%;font-size:15px}
+  .btn-line{width:100%;justify-content:center;height:48px}
+
+  .type-row .field{height:52px}
+  .type-row .btn{height:52px}
+
+  .demo{margin:0 -18px;padding:12px 18px;flex-wrap:wrap;row-gap:10px}
+  .demo-text{flex-basis:100%;order:2;flex-direction:column;gap:4px}
+  .demo-say{white-space:normal}
+  .demo-ctl{margin-left:auto}
+  .sq{width:44px;height:44px}
+  .demo .btn{height:44px}
+
+  .register{padding:18px 14px 8px}
+  .reg-head{flex-wrap:wrap;row-gap:12px}
+  .reg-head h2{font-size:18px}
+  .reg-actions{margin-left:0;width:100%}
+  .reg-actions .btn-ghost{height:44px;flex:1;justify-content:center}
+  .reg-cols{display:none}
+  .reg-head + .reg-cols + ol{margin-top:12px}
+  .row{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding:10px 8px;min-height:64px}
+  .r-time{display:none}
+  .r-amt{grid-column:2;grid-row:1;align-self:end}
+  .r-last{grid-column:2;grid-row:2;font-size:13px;align-self:start}
+  .who{grid-row:1/3}
+  .r-meta-time{display:inline}
+
+  .how{padding:40px 0 48px}
+  .how h2{font-size:38px}
+  .lede{font-size:17px}
+  .how-vis{margin-top:28px}
+  .facts{margin-top:24px;flex-direction:column;gap:12px}
+  .flow{grid-template-columns:1fr;row-gap:0}
+  .farrow{padding:10px 0;transform:rotate(90deg)}
+  .fcard{min-height:0;padding:18px}
+  .fcard.dark{gap:18px}
+  .fcard.dark p{font-size:23px}
+  .asks{grid-template-columns:1fr;row-gap:4px;padding:18px}
+  .asks .farrow{padding:8px 0}
+  .pill{align-self:flex-start}
+  .pick-row{flex-wrap:wrap}
+  .opt{flex:1;justify-content:center;height:48px}
+
+  .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:rgba(244,241,241,.96);border-top:1px solid var(--line)}
+  .dock-mic{width:100%;height:64px;border-radius:20px;background:var(--ink);color:#fff;font-size:18px;font-weight:600;justify-content:center;gap:14px;
+    box-shadow:0 14px 26px -16px rgba(29,21,23,.7)}
+  .dock-mic .dm{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center}
+  .dock-mic.listening .dm{background:var(--rani)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body data-state="entry">
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="Lifafa">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.8 7 12 13l8.2-6"/></svg>
+      </span>
+      <span class="brand-text"><span class="brand-name">Lifafa</span><span class="brand-hi" lang="hi">लिफ़ाफ़ा</span></span>
+    </a>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="wedding"><span class="w-name">Rahul weds Priya</span><span class="w-date">29 Nov</span></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Reply language">
+        <button type="button" aria-pressed="true" data-lang="hi"><span lang="hi">हिंदी</span></button>
+        <button type="button" aria-pressed="false" data-lang="en"><span>English</span></button>
+      </div>
+      <button type="button" class="icon-btn" id="sound" aria-label="Sound on" aria-pressed="true"><i data-lucide="volume-2" class="i18"></i></button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap app">
+
+  <!-- voice card: mic, what was heard, the slip, the reply, demo stepper -->
+  <section class="card voice" aria-label="Bolkar likhiye">
+    <div class="voice-top">
+      <span class="engine ix"><span class="dot" aria-hidden="true"></span><span>Browser speech</span></span>
+      <span class="engine-note">Wispr key not set</span>
+    </div>
+
+    <div class="voice-main">
+      <div class="mic-wrap">
+        <button type="button" class="mic" id="mic" aria-label="Dabaiye aur boliye"><i data-lucide="mic" class="i44"></i></button>
+        <div class="mic-label">Dabaiye aur boliye</div>
+        <div class="mic-hint">or press <kbd><span>Space</span></kbd></div>
+      </div>
+
+      <div class="heard-col">
+        <div class="heard-block">
+          <div class="heard-label ix"><i data-lucide="ear" class="i14"></i><span>Suna</span></div>
+          <p class="heard entry-only" lang="hi">
+            <span class="tok"><span class="w">शर्मा जी</span><span class="t" lang="en">Naam</span></span>
+            <span class="tok"><span class="w">कानपुर वाले</span><span class="t" lang="en">Jagah</span></span>
+            <span class="tok"><span class="w">ग्यारह सौ एक</span><span class="t" lang="en">Rakam</span></span>
+          </p>
+          <p class="heard ask-only" lang="hi">
+            <span class="tok"><span class="w">शर्मा जी</span><span class="t" lang="en">Naam</span></span>
+            <span class="tok gap" aria-label="Jagah missing"><span class="w"></span><span class="t" lang="en">Jagah?</span></span>
+            <span class="tok"><span class="w">2100</span><span class="t" lang="en">Rakam</span></span>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- entry: the filled slip -->
+    <div class="slip entry-only">
+      <div class="slip-head">
+        <span class="chip ok ix"><i data-lucide="check"></i><span>Likh liya</span></span>
+        <span class="slip-time num">2:58 pm</span>
+      </div>
+      <dl class="fields">
+        <div><dt class="tagged">Naam</dt><dd lang="hi">शर्मा जी</dd></div>
+        <div><dt class="tagged">Jagah</dt><dd lang="hi">कानपुर</dd></div>
+        <div><dt>Tareeka</dt><dd>Cash</dd></div>
+        <div class="amt"><dt class="tagged">Rakam</dt><dd class="num">₹1,101</dd></div>
+      </dl>
+      <div class="slip-foot">
+        <div class="history">
+          <span class="round"><i data-lucide="history" class="i18"></i></span>
+          <div>
+            <div class="h-k">Pichhli baar</div>
+            <div class="h-v"><b class="num">₹2,100</b><span>Rohit ki shaadi, Nov 2024</span></div>
+          </div>
+        </div>
+        <div class="reply">
+          <span class="round ink"><i data-lucide="volume-2" class="i18"></i></span>
+          <p lang="hi" id="reply">लिख लिया। पिछली बार इक्कीस सौ।</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ask: two families match, so it asks -->
+    <div class="ask ask-only">
+      <div class="ask-q">
+        <span class="round mari"><i data-lucide="message-circle-question" class="i20"></i></span>
+        <div>
+          <p class="q" lang="hi">दो शर्मा परिवार मिले। कौन से?</p>
+          <p class="q-sub">Do Sharma parivar mile. Kaun se?</p>
+        </div>
+      </div>
+      <div class="ask-body">
+        <dl class="fields draft">
+          <div><dt>Naam</dt><dd lang="hi">शर्मा जी</dd></div>
+          <div><dt class="need">Jagah</dt><dd class="missing">?</dd></div>
+          <div><dt>Tareeka</dt><dd>Cash</dd></div>
+          <div class="amt"><dt>Rakam</dt><dd class="num">₹2,100</dd></div>
+        </dl>
+        <div class="choices">
+          <button type="button" class="choice lead" data-go="entry">
+            <span class="c-row"><span class="c-name">Kanpur wale</span><span class="c-amt num">₹2,100</span></span>
+            <span class="c-row"><span class="c-when">Rohit ki shaadi, Nov 2024</span><span class="c-k">Pichhli baar</span></span>
+          </button>
+          <button type="button" class="choice">
+            <span class="c-row"><span class="c-name">Lucknow wale</span><span class="c-amt num">₹1,100</span></span>
+            <span class="c-row"><span class="c-when">Neha ki shaadi, Feb 2023</span><span class="c-k">Pichhli baar</span></span>
+          </button>
+        </div>
+        <div class="ask-foot">
+          <button type="button" class="btn-line ix"><i data-lucide="plus"></i><span>Naya parivar</span></button>
+          <span class="hint ix"><i data-lucide="mic"></i><span>Bas boliye: <b>Kanpur wale</b></span></span>
+        </div>
+      </div>
+    </div>
+
+    <form class="type-row" onsubmit="return false">
+      <label class="field"><i data-lucide="keyboard" class="i18"></i><span class="vh">Type instead</span><input type="text" placeholder="Verma ji 2100 online"></label>
+      <button type="submit" class="btn btn-ink"><i data-lucide="pen-line"></i><span>Likho</span></button>
+    </form>
+
+    <div class="demo">
+      <span class="step-badge ix"><span>Demo</span><span class="num"><b class="entry-only">1</b><b class="ask-only">2</b>/11</span></span>
+      <div class="demo-text">
+        <span class="demo-title entry-only">Nayi entry</span><span class="demo-say entry-only">“Sharma ji Kanpur wale gyarah sau ek”</span>
+        <span class="demo-title ask-only">Do Sharma</span><span class="demo-say ask-only">“Sharma ji 2100”</span>
+      </div>
+      <div class="demo-ctl">
+        <button type="button" class="sq" data-step="-1" aria-label="Pichhla"><i data-lucide="chevron-left" class="i18"></i></button>
+        <button type="button" class="btn btn-ink"><i data-lucide="play"></i><span>Chalao</span></button>
+        <button type="button" class="sq" data-step="1" aria-label="Agla"><i data-lucide="chevron-right" class="i18"></i></button>
+      </div>
+    </div>
+  </section>
+
+  <div class="side">
+    <!-- the envelope: the one number everyone asks -->
+    <section class="envelope" aria-label="Aaj ka kul">
+      <svg class="flap" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path class="f" d="M0 0 L50 100 L100 0 Z"/>
+        <path class="e" d="M0 0 L50 100 L100 0"/>
+      </svg>
+      <span class="seal" lang="hi" aria-hidden="true"><span>शुभ</span></span>
+      <div class="env-body">
+        <div class="env-k"><span>Kul</span><span class="env-to">Rahul weds Priya, 29 Nov</span></div>
+        <div class="env-total">₹8,802</div>
+        <div class="env-split">
+          <div><span class="k ix"><i data-lucide="banknote"></i><span>Cash</span></span><span class="v">₹6,702</span></div>
+          <div><span class="k ix"><i data-lucide="smartphone"></i><span>UPI</span></span><span class="v">₹2,100</span></div>
+          <div><span class="k ix"><i data-lucide="gift"></i><span>Saamaan</span></span><span class="v">1<small>Saree</small></span></div>
+        </div>
+      </div>
+      <div class="env-foot">
+        <span class="ix"><i data-lucide="users"></i><span>Abhi aane baaki: 9</span></span>
+      </div>
+    </section>
+
+    <!-- today's register -->
+    <section class="card register" aria-label="Aaj ka register">
+      <div class="reg-head">
+        <h2>Aaj ka register</h2>
+        <span class="reg-count">5 lifafe</span>
+        <div class="reg-actions">
+          <button type="button" class="btn-ghost ix"><i data-lucide="download"></i><span>CSV</span></button>
+          <button type="button" class="btn-ghost ix"><i data-lucide="rotate-ccw"></i><span>Demo reset</span></button>
+        </div>
+      </div>
+      <div class="reg-cols" aria-hidden="true"><span>Naam</span><span>Time</span><span>Rakam</span><span>Pichhli baar</span></div>
+      <ol>
+        <li class="row fresh">
+          <span class="who"><span class="tile" title="Cash"><i data-lucide="banknote"></i></span><span><b>Sharma ji</b><small>Kanpur, Cash<span class="r-meta-time">, 2:58 pm</span></small></span></span>
+          <span class="r-time">2:58 pm</span><span class="r-amt">₹1,101</span><span class="r-last">₹2,100 (2024)</span>
+        </li>
+        <li class="row">
+          <span class="who"><span class="tile" title="UPI"><i data-lucide="smartphone"></i></span><span><b>Verma ji</b><small>Aliganj, UPI<span class="r-meta-time">, 2:55 pm</span></small></span></span>
+          <span class="r-time">2:55 pm</span><span class="r-amt">₹2,100</span><span class="r-last">₹1,100 (2023)</span>
+        </li>
+        <li class="row">
+          <span class="who"><span class="tile" title="Cash"><i data-lucide="banknote"></i></span><span><b>Bade mama</b><small>Lucknow, Cash<span class="r-meta-time">, 2:51 pm</span></small></span></span>
+          <span class="r-time">2:51 pm</span><span class="r-amt">₹5,100</span><span class="r-last">₹5,100 (2024)</span>
+        </li>
+        <li class="row">
+          <span class="who"><span class="tile" title="Saamaan"><i data-lucide="gift"></i></span><span><b>Gupta ji</b><small>Gomti Nagar, Saamaan<span class="r-meta-time">, 2:47 pm</span></small></span></span>
+          <span class="r-time">2:47 pm</span><span class="r-amt">Saree</span><span class="r-last">₹1,100 (2024)</span>
+        </li>
+        <li class="row">
+          <span class="who"><span class="tile" title="Cash"><i data-lucide="banknote"></i></span><span><b>Tiwari ji</b><small>Jhansi, Cash<span class="r-meta-time">, 2:40 pm</span></small></span></span>
+          <span class="r-time">2:40 pm</span><span class="r-amt">₹501</span><span class="r-last new">Naya parivar</span>
+        </li>
+      </ol>
+    </section>
+  </div>
+</main>
+
+<!-- how it works -->
+<section class="how" aria-labelledby="how-h">
+  <div class="wrap how-in">
+    <div class="how-head">
+      <h2 id="how-h">Shaadi ki diary, ab bolkar</h2>
+      <p class="lede">Ek vaakya boliye. Lifafa naam, jagah aur rakam khud likh leta hai.</p>
+    </div>
+
+    <div class="how-vis">
+      <ol class="flow">
+        <li class="fstep">
+          <div class="fh ix"><span class="n"><span>1</span></span><span>Boliye</span></div>
+          <div class="fcard dark">
+            <div class="ix" style="gap:14px">
+              <span class="round"><i data-lucide="mic" class="i18"></i></span>
+              <span class="wave" aria-hidden="true">
+                <i style="height:14px"></i><i style="height:26px"></i><i style="height:40px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:46px"></i><i style="height:28px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:24px"></i><i style="height:12px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:10px"></i>
+              </span>
+            </div>
+            <p lang="hi">शर्मा जी कानपुर वाले ग्यारह सौ एक</p>
+          </div>
+        </li>
+        <li class="farrow" aria-hidden="true"><i data-lucide="arrow-right" class="i20"></i></li>
+        <li class="fstep">
+          <div class="fh ix"><span class="n"><span>2</span></span><span>Samjha</span></div>
+          <div class="fcard parsed">
+            <div class="parse"><span lang="hi">शर्मा जी</span><span class="tag"><span>Naam</span></span></div>
+            <div class="parse"><span lang="hi">कानपुर वाले</span><span class="tag"><span>Jagah</span></span></div>
+            <div class="parse"><span lang="hi">ग्यारह सौ एक</span><span class="tag"><span>Rakam</span></span></div>
+          </div>
+        </li>
+        <li class="farrow" aria-hidden="true"><i data-lucide="arrow-right" class="i20"></i></li>
+        <li class="fstep">
+          <div class="fh ix"><span class="n"><span>3</span></span><span>Likh liya</span></div>
+          <div class="fcard mini">
+            <span class="chip ok ix"><i data-lucide="check"></i><span>Likh liya</span></span>
+            <dl>
+              <dt>Naam</dt><dd lang="hi">शर्मा जी</dd>
+              <dt>Jagah</dt><dd lang="hi">कानपुर</dd>
+              <dt>Rakam</dt><dd class="big num">₹1,101</dd>
+            </dl>
+            <div class="last"><span>Pichhli baar</span><b class="num">₹2,100</b></div>
+          </div>
+        </li>
+      </ol>
+
+      <div class="asks">
+        <div class="said">
+          <span class="k">Suna</span>
+          <span class="pill ix" lang="hi"><i data-lucide="ear" class="i18"></i><span>शर्मा जी 2100</span></span>
+        </div>
+        <span class="farrow" aria-hidden="true"><i data-lucide="arrow-right" class="i20"></i></span>
+        <div class="qb">
+          <span class="k">Poochha</span>
+          <div class="qbub"><span class="round mari"><i data-lucide="message-circle-question" class="i18"></i></span><p lang="hi">दो शर्मा परिवार मिले। कौन से?</p></div>
+        </div>
+        <span class="farrow" aria-hidden="true"><i data-lucide="arrow-right" class="i20"></i></span>
+        <div class="pick">
+          <span class="k">Jawab</span>
+          <div class="pick-row">
+            <span class="opt on ix"><i data-lucide="check"></i><span>Kanpur wale</span></span>
+            <span class="opt ix"><span>Lucknow wale</span></span>
+          </div>
+        </div>
+        <div class="asks-hint ix"><i data-lucide="mic"></i><span>Bas boliye: <b>Kanpur wale</b></span></div>
+      </div>
+    </div>
+
+    <ul class="facts">
+      <li class="ix"><span class="round"><i data-lucide="key-round"></i></span><span>Koi key nahi</span></li>
+      <li class="ix"><span class="round"><i data-lucide="wifi-off"></i></span><span>Offline parser</span></li>
+      <li class="ix"><span class="round"><i data-lucide="smartphone"></i></span><span>Data aapke phone par</span></li>
+    </ul>
+  </div>
+</section>
+
+<div class="dock">
+  <button type="button" class="dock-mic ix" id="dockMic"><span class="dm"><i data-lucide="mic" class="i24"></i></span><span>Dabaiye aur boliye</span></button>
+</div>
+
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script>
+(function(){
+  var body = document.body;
+  var q = new URLSearchParams(location.search);
+  body.dataset.state = q.get('state') === 'ask' ? 'ask' : 'entry';
+  if (window.lucide) lucide.createIcons();
+
+  // demo stepper: step 1 = Nayi entry, step 2 = Do Sharma
+  document.querySelectorAll('[data-step]').forEach(function(b){
+    b.addEventListener('click', function(){ body.dataset.state = body.dataset.state === 'ask' ? 'entry' : 'ask'; });
+  });
+  document.querySelectorAll('[data-go]').forEach(function(b){
+    b.addEventListener('click', function(){ body.dataset.state = b.dataset.go; });
+  });
+
+  // reply language
+  var reply = document.getElementById('reply');
+  var replies = { hi:'लिख लिया। पिछली बार इक्कीस सौ।', en:'Done. Last time, ₹2,100.' };
+  document.querySelectorAll('.seg button').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.seg button').forEach(function(x){ x.setAttribute('aria-pressed', x === b); });
+      reply.textContent = replies[b.dataset.lang];
+      reply.lang = b.dataset.lang === 'hi' ? 'hi' : 'en';
+    });
+  });
+
+  // sound
+  var sound = document.getElementById('sound');
+  sound.addEventListener('click', function(){
+    var on = sound.getAttribute('aria-pressed') !== 'true';
+    sound.setAttribute('aria-pressed', on);
+    sound.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+    sound.innerHTML = '<i data-lucide="' + (on ? 'volume-2' : 'volume-x') + '" class="i18"></i>';
+    if (window.lucide) lucide.createIcons();
+  });
+
+  // mic: click or hold Space
+  var mics = [document.getElementById('mic'), document.getElementById('dockMic')];
+  function listen(on){ mics.forEach(function(m){ m.classList.toggle('listening', on); }); }
+  mics.forEach(function(m){ m.addEventListener('click', function(){ listen(!m.classList.contains('listening')); }); });
+  document.addEventListener('keydown', function(e){
+    if (e.code === 'Space' && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); listen(true); }
+  });
+  document.addEventListener('keyup', function(e){ if (e.code === 'Space') listen(false); });
+})();
+</script>
+</body>
+</html>

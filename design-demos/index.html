@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lifafa UI options</title>
+<style>
+  :root { --bg:#f4f4f2; --ink:#18181a; --ink-2:#5c5c62; --line:#dcdcd8; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:28px 32px 8px; max-width:1600px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  header p { margin:0; color:var(--ink-2); }
+  nav { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  nav a { display:inline-flex; align-items:center; height:36px; padding:0 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); text-decoration:none; font-weight:600; }
+  section { max-width:1600px; margin:24px auto 48px; padding:0 32px; }
+  .head { display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:20px; }
+  h2 { font-size:20px; margin:0; }
+  .head a { display:inline-flex; align-items:center; height:36px; padding:0 14px; border-radius:8px; background:var(--ink); color:#fff; text-decoration:none; font-weight:600; }
+  .why { color:var(--ink-2); margin:6px 0 16px; max-width:900px; }
+  .shots { display:grid; grid-template-columns: minmax(0,3fr) minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+  figure { margin:0; }
+  figure img { width:100%; display:block; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  figcaption { font-size:13px; color:var(--ink-2); margin-top:6px; }
+  .row2 { display:grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap:16px; margin-top:16px; }
+  @media (max-width: 900px) { .shots, .row2 { grid-template-columns: 1fr 1fr; } .shots figure:first-child, .row2 figure:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lifafa: three UI directions</h1>
+  <p>Same content in each. Open a live draft to scroll it; add <code>?state=ask</code> to see the "which Sharma?" question.</p>
+  <nav><a href="#d1">1 Desk app</a><a href="#d2">2 Voice stage</a><a href="#d3">3 Shagun card</a></nav>
+</header>
+
+<section id="d1">
+  <div class="head"><h2>1. Desk app</h2><a href="dir-1.html">Open live draft</a></div>
+  <p class="why" data-why="1">Modelled on Things 3 and Apple Voice Memos: a native-app toolbar, weddings in a sidebar, the register as crisp rows, the slip in an inspector, a voice capsule at the bottom. Quiet and precise, one rani-pink accent. Font: Mukta.</p>
+  <div class="shots">
+    <figure><img src="shots/dir-1-1440.png" alt="Desk app, laptop"><figcaption>Laptop, entry written</figcaption></figure>
+    <figure><img src="shots/dir-1-390.png" alt="Desk app, phone"><figcaption>Phone</figcaption></figure>
+    <figure><img src="shots/dir-1-390-ask.png" alt="Desk app, phone asking"><figcaption>Phone, asking</figcaption></figure>
+  </div>
+  <div class="row2">
+    <figure><img src="shots/dir-1-1440-ask.png" alt="Desk app, laptop asking"><figcaption>Laptop, asking "which Sharma?"</figcaption></figure>
+    <figure><img src="shots/dir-1-1440-full.png" alt="Desk app, full page"><figcaption>Full page with "how it works"</figcaption></figure>
+  </div>
+</section>
+
+<section id="d2">
+  <div class="head"><h2>2. Voice stage</h2><a href="dir-2.html">Open live draft</a></div>
+  <p class="why" data-why="2">Modelled on Wispr Flow's dictation bar and a field recorder: a warm-black instrument where the spoken sentence is the biggest thing on screen, read out into four readouts, with the register in a side rail. Bold, one haldi accent. Font: Anek.</p>
+  <div class="shots">
+    <figure><img src="shots/dir-2-1440.png" alt="Voice stage, laptop"><figcaption>Laptop, entry written</figcaption></figure>
+    <figure><img src="shots/dir-2-390.png" alt="Voice stage, phone"><figcaption>Phone</figcaption></figure>
+    <figure><img src="shots/dir-2-390-ask.png" alt="Voice stage, phone asking"><figcaption>Phone, asking</figcaption></figure>
+  </div>
+  <div class="row2">
+    <figure><img src="shots/dir-2-1440-ask.png" alt="Voice stage, laptop asking"><figcaption>Laptop, asking "which Sharma?"</figcaption></figure>
+    <figure><img src="shots/dir-2-1440-full.png" alt="Voice stage, full page"><figcaption>Full page with "how it works"</figcaption></figure>
+  </div>
+</section>
+
+<section id="d3">
+  <div class="head"><h2>3. Shagun card</h2><a href="dir-3.html">Open live draft</a></div>
+  <p class="why" data-why="3">Modelled on a good Indian consumer app: the night's total in one confident colour block like a shagun envelope, big friendly type, a mic an older relative cannot miss. Warm and festive, controlled. Font: Anek, wide.</p>
+  <div class="shots">
+    <figure><img src="shots/dir-3-1440.png" alt="Shagun card, laptop"><figcaption>Laptop, entry written</figcaption></figure>
+    <figure><img src="shots/dir-3-390.png" alt="Shagun card, phone"><figcaption>Phone</figcaption></figure>
+    <figure><img src="shots/dir-3-390-ask.png" alt="Shagun card, phone asking"><figcaption>Phone, asking</figcaption></figure>
+  </div>
+  <div class="row2">
+    <figure><img src="shots/dir-3-1440-ask.png" alt="Shagun card, laptop asking"><figcaption>Laptop, asking "which Sharma?"</figcaption></figure>
+    <figure><img src="shots/dir-3-1440-full.png" alt="Shagun card, full page"><figcaption>Full page with "how it works"</figcaption></figure>
+  </div>
+</section>
+</body>
+</html>

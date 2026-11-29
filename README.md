@@ -1,36 +1,112 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Lifafa — the shagun register you speak to
 
-## Getting Started
+At an Indian wedding, a relative sits at the gift desk with a diary, writing down every envelope: who gave it, from where, how much. A year later the family needs one answer before the next wedding: **"what did they give us?"** The diary is slow at the desk and hard to search later.
 
-First, run the development server:
+Lifafa replaces the diary with voice. The person at the desk just says it, in Hindi, English or both:
+
+> "शर्मा जी कानपुर वाले ग्यारह सौ एक"
+
+and Lifafa writes the entry, recognises the family from earlier weddings, and says back: *"लिख लिया। शर्मा जी कानपुर वाले, ग्यारह सौ एक। पिछली बार इक्कीस सौ।"*
+
+Built for the Scaler × Wispr "India Runs on Voice" hackathon, Round 2.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open **http://localhost:3000**. No keys and no `.env` file are needed.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Without Docker: `npm install`, then `npm run dev`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Microphone:** browsers allow the mic only on `https://` or `http://localhost`, and speech recognition needs Chrome or Edge. If you open the app from another machine's IP, or in another browser, use the **demo bar** at the bottom of the voice card ("Chalao" runs the next of 11 scripted sentences) or type a sentence. Both run exactly the same pipeline as speech. On a laptop you can also press **Space** to start and stop listening.
 
-## Learn More
+## What you can say
 
-To learn more about Next.js, take a look at the following resources:
+| Say | What happens |
+|-----|--------------|
+| `Sharma ji Kanpur wale gyarah sau ek` | Entry: Sharma, Kanpur, ₹1,101 cash, matched to the family's past gifts |
+| `शर्मा जी 2100` | Two Sharma families are on record, so it asks "Kanpur wale ya Lucknow wale?" |
+| `Lucknow wale` / `pehle wale` / `naye wale` | Answers that question |
+| `Verma ji Aliganj wale` → `ikkis sau` | Asks for the missing amount, takes the short answer |
+| `Verma ji 2100 online` | UPI entry |
+| `Gupta ji ne ek saree di` | A gift that is not money |
+| `Sharma ji 1100, Verma ji 2100 aur Das ji 501` | Three entries in one breath |
+| `Pandey ji 1100… nahi nahi, 2100` | Correction in the same breath: writes ₹2,100 |
+| `nahi, 2100` / `nahi, Lucknow wale` | Corrects the last entry |
+| `pichhli entry hatao` | Removes the last entry |
+| `Bade mama ne kya diya tha?` | Reads out what they gave at earlier weddings |
+| `kul kitna hua` | Today's totals: cash, UPI, entries |
+| `cash gina 45000` | End-of-night check: compares counted cash with the register and says if it is short |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Amounts work as Hindi words (`gyarah sau ek`, `dhai hazaar`, `sava lakh`), English words, digits, or a mix (`11 सौ 1`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The app starts with a sample register from two earlier family weddings, so lookups have something to find. "Demo reset" restores it.
 
-## Deploy on Vercel
+## Speech: browser by default, Wispr when configured
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| | Without a key | With `WISPR_API_KEY` |
+|---|---|---|
+| Speech to text | Browser speech recognition (Chrome, Edge) | Wispr Flow API, called from our server |
+| Understanding | On the device, rule-based, no key | Same |
+| Spoken replies | Browser speech synthesis, Hindi voice | Same |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+With Wispr, the register's own family names and places are sent as Wispr's `dictionary_context`, so a name the desk has heard before is recognised and spelled the same way next time.
+
+Wispr's API access is by approval. Without a key the app shows "Wispr key not set" (browser speech is used) and works normally. To enable it, copy `.env.example` to `.env` and set `WISPR_API_KEY`.
+
+## How it works
+
+```
+mic ─► speech to text ─► parse ─► match family ─► register ─► reply (shown + spoken in Hindi)
+       browser / Wispr    rules     sound keys      browser
+                                    across scripts  storage
+```
+
+- **Parsing without a language model** ([lib/parse.ts](lib/parse.ts)). Each word is a known desk word (`wale`, `ji`, `diye`, `mama`, `online`…), part of a number, or a name/place. Simple grammar decides the rest: a word before `ji` is a name, a word before `wale` is a place. It runs offline in milliseconds and writes down exactly what was said. It cannot invent a name or round an amount.
+- **Hindi numbers** ([lib/numbers.ts](lib/numbers.ts)). Hindi has a separate word for every number up to 99, in two scripts, plus `dedh`, `dhai`, `sava`, `sadhe`, `paune`. Replies say amounts the way people do: 1,101 is "ग्यारह सौ एक", not "one thousand one hundred one".
+- **Recognising a family again** ([lib/ledger.ts](lib/ledger.ts), [lib/text.ts](lib/text.ts)). Names are reduced to a sound key that is the same in Devanagari and Latin script and across common spellings (शर्मा = Sharma, Agarwal = Aggarwal). Place and relation keep apart families who share a surname. When two families still fit, the desk is asked, never guessed.
+- **The conversation** ([lib/desk.ts](lib/desk.ts)). One short question when something is missing or ambiguous; the answer can be just "1100" or "Kanpur wale".
+
+More detail and the reasons behind each choice: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Design
+
+"Shagun card": the night's total sits in a rani-pink envelope block, the colour of the shagun envelope, beside a quiet rose-grey page so money reads calm. Mehendi green marks a written entry and marigold a question waiting, both only as small signals. Every spoken sentence is shown with each phrase tagged by the field it filled (Naam, Jagah, Rakam), then as a four-field slip; when two families match, the missing field is an empty box and the choices are large buttons. One typeface, Anek Devanagari, covers Hindi and English with tabular figures, and is bundled with the app. Phone, tablet and laptop each have their own layout; on a phone the mic is a full-width button at the bottom. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#design).
+
+## Tests
+
+```bash
+npm test
+```
+
+20 tests cover Hindi, English and mixed amounts, name and place extraction in both scripts, family matching, corrections, multi-entry sentences, and complete desk conversations.
+
+## Layout
+
+```
+app/page.tsx                 the desk screen
+app/api/transcribe/route.ts  Wispr proxy (keeps the key on the server)
+components/Desk.tsx          mic, transcript, reply, register
+lib/text.ts                  script normalisation and sound keys
+lib/numbers.ts               spoken amounts, both directions
+lib/lexicon.ts               desk vocabulary in both scripts
+lib/parse.ts                 sentence -> intent
+lib/ledger.ts                register and family matching
+lib/desk.ts                  conversation state and replies
+lib/speech/                  browser recognition, Wispr recording, speech output
+tests/                       parser and conversation tests
+```
+
+## Privacy
+
+The register is stored only in this browser (localStorage). There are no accounts and no database. Audio is not stored: with browser recognition it goes to the browser's speech service; with Wispr it goes to Wispr.
+
+## Limits, honestly
+
+- Browser speech recognition needs Chrome or Edge and an internet connection.
+- The parser knows the common words of a gift desk; unusual phrasing can be missed. It then says it did not understand and shows an example, rather than guessing.
+- One device, one register. Sharing between family members is the next step.
+
+Built with Wispr Flow for dictating code, prompts and docs.

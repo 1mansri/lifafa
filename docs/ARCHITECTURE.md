@@ -1,199 +1,155 @@
-# Yahin — architecture
+# Lifafa — architecture
 
-"Yahin" (यहीं, "right here") is a working name. Change it freely.
+Lifafa is a voice-first shagun (wedding gift) register. The person at the gift desk speaks each envelope; Lifafa writes it down, recognises the family from earlier weddings, and answers "what did they give last time?" out loud.
 
-## What the prototype does
+This document explains how it is built and why each choice fits a prototype that judges must be able to start with one command and no keys.
 
-A person describes where they live the way they would to a delivery rider on the phone:
+## The one core flow
 
-> "Hanuman mandir ke peeche, teesri gali, neela gate"
+1. The desk person taps the mic and says: *"शर्मा जी कानपुर वाले ग्यारह सौ एक"*.
+2. Speech becomes text (browser recognition, or Wispr when a key is set).
+3. The parser turns the text into an intent: an entry for **name** शर्मा, **place** कानपुर, **amount** ₹1,101, **mode** cash.
+4. The family matcher finds the Sharmas of Kanpur from earlier weddings (written in Latin script back then) and not the Sharmas of Lucknow.
+5. The entry is saved, and the app says back, in Hindi: *"लिख लिया। शर्मा जी कानपुर वाले, ग्यारह सौ एक। पिछली बार इक्कीस सौ।"*
 
-The app turns that into a pin on a map, the official 10-character DIGIPIN for that spot, and spoken directions for the rider in the rider's own language.
+If something is missing or ambiguous, step 5 is a question instead ("दो परिवार मिले… कौन से?"), and the next utterance can be just the answer ("Lucknow wale").
 
-That is the one core flow. Everything in this document exists to make that flow work end to end, with no secret keys, from a single `docker compose up`.
-
-## The flow
+## Components
 
 ```mermaid
 flowchart LR
-    A[Customer speaks] --> B[Speech to text]
-    B --> C[Normalise]
-    C --> D[Parse into constraints]
-    D --> E[Look up landmarks]
-    E --> F[Solve for location]
-    F -->|unsure| G[Ask a follow-up by voice]
-    G --> A
-    F -->|confident| H[Pin + DIGIPIN]
-    H --> I[Share link]
-    I --> J[Rider hears directions in their language]
+    Mic[Mic] --> STT{Speech to text}
+    STT -->|default| B[Browser recognition]
+    STT -->|WISPR_API_KEY set| W[/api/transcribe → Wispr/]
+    B --> P[Parser]
+    W --> P
+    Typed[Typed text / sample buttons] --> P
+    P --> D[Desk conversation]
+    D <--> M[Family matcher]
+    D <--> L[(Register in localStorage)]
+    D --> R[Reply: text + Hindi speech]
 ```
 
-| Step | Input | Output | Runs where |
-|------|-------|--------|-----------|
-| Speech to text | Microphone audio | Transcript | Browser by default; Wispr API when a key is set |
-| Normalise | Transcript in Devanagari or Latin script | One consistent phonetic form, number words turned into numbers | Server |
-| Parse | Normalised text | List of constraints (see below) | Server |
-| Look up landmarks | Landmark phrases | Matching places with coordinates | Server, from a bundled file |
-| Solve | Constraints + places | Best location and an uncertainty radius | Server |
-| Follow-up | Uncertainty too large, or two landmarks match | One spoken question | Browser |
-| DIGIPIN | Latitude and longitude | 10-character code | Server |
-| Rider directions | Constraints + rider language | Sentences, shown and spoken | Browser |
+| Piece | File | What it does |
+|-------|------|--------------|
+| Speech in | [lib/speech/browser.ts](../lib/speech/browser.ts), [lib/speech/wispr.ts](../lib/speech/wispr.ts) | Browser recognition with live transcript; or record, convert to 16 kHz WAV, send to Wispr through our server |
+| Wispr proxy | [app/api/transcribe/route.ts](../app/api/transcribe/route.ts) | Holds the key on the server; sends known names as `dictionary_context` |
+| Script handling | [lib/text.ts](../lib/text.ts) | Normalises Devanagari and Latin spellings; builds sound keys that match across scripts |
+| Amounts | [lib/numbers.ts](../lib/numbers.ts) | Reads Hindi, English, digit and mixed amounts; speaks amounts back in natural Hindi |
+| Vocabulary | [lib/lexicon.ts](../lib/lexicon.ts) | The gift-desk words in both scripts: wale, ji, diye, relations, payment modes, items, commands |
+| Parser | [lib/parse.ts](../lib/parse.ts) | Sentence → intent (entry, lookup, correction, undo, total, cash count, answer) |
+| Register and matching | [lib/ledger.ts](../lib/ledger.ts) | Stores families and gifts; decides whether a spoken name is a known family, a new one, or ambiguous |
+| Conversation | [lib/desk.ts](../lib/desk.ts) | Applies intents, remembers the pending question, writes the reply |
+| Screen | [components/Desk.tsx](../components/Desk.tsx), [components/Turn.tsx](../components/Turn.tsx) | Mic, tagged transcript, slip or question, reply, envelope total, register, family history |
 
-## The core idea: every phrase is a constraint
+## Why it is built this way
 
-This is the part that is hard to copy, and the part to explain to judges.
+| Choice | Why, for this prototype | Not chosen, and why |
+|--------|-------------------------|---------------------|
+| **Rule-based parser, no language model** | Works with no key, offline, in milliseconds. Every decision can be explained and tested. Writes exactly what was said: it cannot round ₹1,101 to ₹1,100 or invent a name, which matters for money records. | An LLM: needs a key (judges would see "key not set" at the main step), adds latency at a busy desk, and may "tidy up" amounts or names. |
+| **Sound keys for names** | The same family is spoken as "शर्मा" today and typed as "Sharma" last year. A consonant skeleton (`srm`) matches across scripts and spellings without any service. | Transliteration APIs or embeddings: need a network or a key, and are harder to explain. |
+| **Ask, don't guess** | When two families fit, a wrong guess silently corrupts the register for years. One spoken question costs two seconds. | Picking the closest match: fast but wrong in exactly the case that matters (two Sharma families). |
+| **Browser speech by default, Wispr as upgrade** | Default works for every judge with no key. Wispr is built for Hinglish, and its `dictionary_context` lets the register teach it the family's names. | Wispr only: its API is by approval, so judges could not run the main flow. |
+| **Replies spoken in Hindi** | The desk person's eyes and hands are on envelopes and cash. Amounts are spoken as people say them ("ग्यारह सौ एक"). | Screen-only confirmation: forces looking down after every envelope. |
+| **One Next.js app, one container** | Page and the small Wispr proxy in one codebase, one port, one `docker compose up`. | Separate frontend and backend: two services, twice the ways to fail at start-up. |
+| **Register in the browser (localStorage)** | Nothing to set up, works offline at a venue, nothing leaves the device. | A database: another container, accounts, and privacy questions for a prototype. |
+| **Typed input and sample buttons** | The mic only works on https or localhost and in Chrome/Edge. Judges on another machine still see the full flow, through the identical pipeline. | Mic only: the demo fails silently on the wrong browser. |
 
-We do not ask a language model "where is this?". We turn each spoken phrase into a constraint and then find the spot on the map that satisfies the most constraints.
+## What the parser understands
 
-| Spoken phrase | Constraint | What it means for a candidate point |
-|---------------|-----------|-------------------------------------|
-| "mandir ke paas" | `NEAR(mandir)` | Closer to the landmark scores higher |
-| "school ke saamne" | `OPPOSITE(school)` | Across the nearest road from the landmark |
-| "mandir ke peeche" | `BEHIND(mandir)` | On the far side of the landmark from the main road it faces |
-| "bank ke bagal mein" | `BESIDE(bank)` | Same side of the same road, adjacent |
-| "5th cross pe" | `ON_ROAD(5th cross)` | On that named road |
-| "teesri gali" | `NTH_LANE(3, from previous landmark)` | On the third side street counted from the landmark |
-| "neela gate", "doosri manzil" | `DETAIL(...)` | No effect on the pin; passed to the rider as a last-metre note |
+Each word is one of three things:
 
-How the solver works:
+- a **known desk word**, in either script: `wale/वाले`, `ji/जी`, `diye/दिए`, `online`, `mama/मामा`, `hatao/हटाओ`…
+- part of a **number**: `gyarah sau ek`, `ग्यारह सौ एक`, `1101`, `11 सौ 1`, `dhai hazaar`, `sava lakh`;
+- **open vocabulary**: a name or a place.
 
-1. Take the landmarks the parser found and collect candidate points: one every 10 m along every road and lane within 400 m of them. A delivery always ends on a road or lane, so that is where we look.
-2. Score each candidate against every constraint. Each constraint gives a soft score between 0 and 1, not a hard pass or fail, so one slightly wrong phrase does not wipe out the answer.
-3. The answer is the centre of the best-scoring cluster. The uncertainty radius is how far the near-best candidates spread.
-4. If the radius is above 40 m, or two landmarks matched the same phrase, ask one follow-up question out loud ("Kaun sa mandir: Hanuman mandir ya Ganesh mandir?" or "Aas-paas aur kya hai?"). At most two follow-ups, then show the best guess with its radius.
+A small grammar assigns open words:
 
-Why this design:
+| Pattern | Meaning |
+|---------|---------|
+| `X ji`, `Shri X` | X is the name |
+| `X wale` | X is the place (`Gomti Nagar wale`, `Sector 15 wale`) |
+| `X mama`, `bade mama` | relation, with X as the name if present |
+| `office wale`, `gaon wale` | group |
+| `X se` | place, when a name is also given |
+| `… nahi nahi Y` | the part after the correction wins |
+| `X 1100, Y 2100` | two entries |
 
-- **Two landmarks combine naturally.** "School ke saamne aur medical store ke paas" is simply two constraints; the solver finds where they overlap.
-- **It knows when it is unsure.** The uncertainty radius drives the follow-up question, which is what makes the conversation feel intelligent.
-- **It cannot invent a location.** Coordinates only ever come from map data and geometry code.
-- **It is testable.** A fixed set of spoken addresses with known true locations gives a measured error in metres (see "How we prove it works").
+Edge cases handled: surnames that are number words (`Das ji`), `likh do` where "do" is the verb not "two", quantities before items (`ek saree`), `₹`, commas and `/-` in amounts.
 
-Known limits, stated honestly:
+## Recognising a family again
 
-- **"Left" and "right"** depend on which way the person is travelling. In this version they become rider notes unless the speaker also gave an approach landmark.
-- **"Behind"** depends on which way a building faces. We approximate it as the side away from the nearest major road.
+A spoken name is compared with every family on record:
 
-## Optional language model, with a strict boundary
+- **name**: sound keys of each word must agree; "Ramesh Sharma" and "Suresh Sharma" are different people;
+- **place / group**: if both sides have one, they must agree; this separates the Sharmas of Kanpur from the Sharmas of Lucknow;
+- **relation**: "mama" fits "bade mama"; "chhote mama" does not.
 
-If the rule-based parser cannot make sense of a phrase and an `ANTHROPIC_API_KEY` is set, the transcript is sent to a Claude model, which returns the same constraint list as structured output. The model never returns coordinates. Geometry stays in code.
+Result: one clear match (use it, and add any new detail such as a place), no match (new family), or a tie (ask).
 
-This is a stretch item. The demo flow must work without it.
+## Design
 
-## Speech in and speech out
+**Concept:** "Shagun card". The night's total is the one number everyone asks, so it lives in a rani-pink envelope block, the colour of the shagun envelope. Every sentence fills a slip: each spoken phrase is tagged with the field it filled, a missing field is an empty box, and the question offers large buttons.
 
-| Need | Default (no keys) | Upgrade (key set) | Why |
-|------|-------------------|-------------------|-----|
-| Speech to text | Browser speech recognition (Chrome, Edge) | Wispr Voice Interface API, called from the server | Judges will not add keys, so the default must work alone. Wispr is built for mixed Hindi-English speech, which is exactly what this input is. |
-| Text to speech | Browser speech synthesis | None in this version | Free and instant. Directions are always shown as text too, because not every device has a Kannada or Tamil voice. |
-| No microphone at all | "Try a sample" buttons and a text box | — | Browsers block the microphone on a non-HTTPS address other than localhost. A judge opening the app on a remote machine must still see the whole flow. |
+The direction was chosen from three full drafts (a native desk app, a dark voice stage, and this one); the drafts and the decision record are in `design-demos/`.
 
-Speech to text sits behind one small interface with two implementations (browser, Wispr). The rest of the app only ever sees a transcript, so swapping providers changes nothing downstream.
+### Colour: 60-30-10
 
-When the Wispr key is missing, the app shows a small "Wispr key not set, using browser speech recognition" note and carries on. That is the behaviour the hackathon rules ask for.
+| Share | Role | Value | Where it appears |
+|-------|------|-------|------------------|
+| 60% | Quiet rose-grey page, white cards | `#f4f1f1`, `#ffffff`, `#f8f5f5` | Page, voice card, register, slip |
+| 30% | Rani pink | `#c2205c` (flap `#a91a50`, band `#9e184b`) | The envelope total block, the field tags, the brand mark |
+| 10% | Small signals | mehendi `#3b6a1c`, marigold `#f4a81d` | "Likh liya" chip; a question waiting, the empty field, the शुभ seal |
 
-**Wispr API status:** third-party sources say the API exists (REST and streaming) but access is by approval, and I could not read the official documentation. The adapter's endpoint and request format must be taken from Wispr's developer docs once you have access. Until then the adapter is a stub and the browser path is used.
+Ink `#1d1517` carries text and the mic. Every text pair meets WCAG AA (4.5:1).
 
-## Rider directions without translation
+### Type
 
-Rider directions are not machine-translated. They are generated from the constraint list using sentence templates written per language (English, Hindi, Kannada first).
+- **Anek Devanagari** (Ek Type) for everything, Latin and Devanagari, so Hinglish and Hindi share one skeleton.
+- Its width axis gives the big totals their weight (`font-stretch: 108-114%`) without a second font; amounts use tabular figures and Indian grouping (₹1,10,871).
+- Bundled in `public/fonts`, so the Docker build needs no font download.
 
-- **Why:** the content is structured, so templates give correct, predictable sentences with no key and no translation errors.
-- **Landmark names** are spoken as they are. A rider knows "Hanuman Mandir" in any language.
+### Icons
 
-## Map data
+One set, Lucide (`lucide-react`). Every icon and text pair is an inline-flex row with a fixed gap, and the text is trimmed to its cap height so icons sit on its centre line.
 
-- **Source:** OpenStreetMap, extracted once by a script into a JSON file committed to the repository. It holds named landmarks (with type and aliases) and the road network for one neighbourhood.
-- **Why bundled:** no key, no rate limits, no network dependency at run time, and the same input always gives the same output.
-- **Why one neighbourhood:** landmark coverage varies sharply. Measured on 28 Nov 2026 over roughly 2 km × 2 km squares: Indiranagar in Bengaluru has 2,241 named places and 72 places of worship; Vijay Nagar in Indore has 413 and 4. The demo uses the well-mapped area and the deck says so plainly.
-- **Category words:** "mandir", "masjid", "petrol pump", "medical store" and similar words map to place types, so "mandir ke paas" works even when the speaker does not name the temple.
-- **Map display:** Leaflet with OpenStreetMap tiles. No key needed; attribution is shown.
+### Layout by screen
 
-How this becomes an advantage over time (not built in the prototype): every confirmed address teaches the system a landmark name, an alias, or a correction. Thin map coverage in smaller cities is the reason incumbents struggle there, and a voice product collects exactly the data that fixes it.
+| Width | Layout |
+|-------|--------|
+| Phone, up to 760px | Envelope total on top, then the voice card (what was heard, the slip or question, typing, demo bar), then the register. The mic is a full-width button docked at the bottom. |
+| Tablet, 761-1023px | The same single column, with the big mic inside the voice card. |
+| Laptop, 1024px and up | Voice card on the left; envelope and register on the right (528px, 440px below 1180px). |
 
-## DIGIPIN
+The voice card and the register adapt to their own width (container queries): the slip folds to two by two and register rows to two lines when space is short.
 
-- **What:** India Post's open grid code. Ten characters identify a cell of about 4 m × 4 m.
-- **How:** a direct port of the official algorithm (Apache 2.0, `INDIAPOST-gov/digipin`): a 4×4 character grid applied over ten levels inside the bounds 2.5–38.5°N, 63.5–99.5°E.
-- **Format:** stored as ten continuous characters; displayed grouped 3-4-3 with spaces, per India Post's guidelines. No hyphens.
-- **Check:** unit tests use the two examples from the official README (`4T396F42L7` for 13.11179621, 80.20264269, and `4P3JK852C9` decoding to 12.971601, 77.594584).
+### Motion
 
-## Technology choices
+- **Moves:** the field tags under a spoken sentence, once; question choices rising in; the mic ring following your voice level.
+- **Does not move:** anything repeated every few seconds at the desk, such as writing an entry or updating the total.
+- **How it works section:** Lenis smooth scroll driven by GSAP's ticker; the field tags settle into place once when the section appears, and the voice bars move only while it is on screen. Nothing starts hidden, and there is no scroll-progress bar.
+- **Reduced motion:** animations are replaced by a short fade or removed.
 
-| Choice | Why this, for this prototype | What we did not choose, and why |
-|--------|------------------------------|---------------------------------|
-| One Next.js app (TypeScript) for pages and API routes | One codebase, one container, one port. API routes keep optional keys on the server. The same code deploys to an HTTPS host for the live link, which the microphone needs. | A separate Python backend: two services doubles the ways the app can fail to start for a judge. |
-| Rule-based parser with an optional model behind it | Works with no keys, runs in milliseconds, and every decision can be explained and tested. | Model-only parsing: needs a key, so judges would see "key not set" at the main step. |
-| Bundled map extract | Deterministic and keyless. | Live map APIs: keys, quotas and network failures during judging. |
-| No database | Nothing in the one flow needs storing. The share link carries the DIGIPIN and rider notes in the URL. | A database: another container and another thing to break, for no benefit to the flow. |
-| Turf.js for geometry | Distances, nearest road, and side-of-road tests are solved, tested functions. | Hand-written geometry: slow to write and easy to get wrong. |
-| Vitest for tests | Fast unit tests for the parser, solver and DIGIPIN, plus the evaluation run. | — |
+## Testing
 
-## Layout of the code
+`npm test` runs 20 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, and complete conversations including the "which Sharma?" question and the end-of-night cash count.
 
-```
-app/
-  page.tsx                  customer flow: speak, pin, code
-  r/[code]/page.tsx         rider view: directions in the rider's language
-  api/resolve/route.ts      transcript -> constraints, location, DIGIPIN
-  api/transcribe/route.ts   audio -> text through Wispr (needs key)
-  api/status/route.ts       which optional services are configured
-lib/
-  speech/                   one interface, two providers: browser, wispr
-  normalize.ts              script and number-word normalisation
-  parse.ts                  phrases -> constraints
-  gazetteer.ts              landmark lookup: names, aliases, category words
-  solve.ts                  constraints -> location + uncertainty radius
-  dialogue.ts               chooses the follow-up question, applies corrections
-  digipin.ts                encode and decode
-  directions.ts             constraints -> rider sentences per language
-data/
-  area/indiranagar.json     landmarks and roads for the demo area
-  eval/addresses.json       spoken addresses with true coordinates
-scripts/
-  build-area.ts             OpenStreetMap -> data/area
-  eval.ts                   prints median error and share within 50 m
-```
+## Limits and next steps
 
-`lib/` has no dependency on the web framework. It is plain functions, which is what makes it testable and is where the hackathon's "write your own code" requirement is clearly met.
+| Limit now | Next step |
+|-----------|-----------|
+| One device, one register | Share one family register across phones; export already works as CSV |
+| Vocabulary is the common gift-desk words | Add words seen in real desks; an optional LLM fallback for sentences the rules cannot parse, returning the same intent shape, never writing amounts itself |
+| Browser recognition needs internet | On-device recognition where browsers support it; Wispr for noisy venues |
+| UPI gifts are spoken like cash | Log UPI gifts automatically from a payment link or QR (e.g. Razorpay) and keep voice for cash and items |
 
-## How we prove it works
+## Hackathon rules
 
-A 2018 study by MIT-affiliated researchers found that the landmark written in an Indian address is on average about 400 m from the actual doorstep. That is the baseline.
-
-`data/eval/addresses.json` holds around 30 spoken-style addresses in the demo area, each with the true location picked by hand on the map. `npm run eval` reports:
-
-- median error in metres,
-- share of addresses resolved within 50 m,
-- how many needed a follow-up question.
-
-Whatever the numbers turn out to be, they go in the deck as measured. The target is a median under 50 m; that is a target, not a result.
-
-## Privacy
-
-- **Audio is never stored.** With the browser provider it goes to the browser vendor's speech service; with Wispr it goes to Wispr. The app keeps only the transcript, in memory.
-- **No accounts and no database.** An address exists only in the share link the user chooses to send.
-- **Keys stay on the server** and are never sent to the browser.
-
-## How the hackathon rules are met
-
-| Rule | How |
-|------|-----|
-| Starts from `docker-compose.yml` with one command | One service, built from one Dockerfile |
-| App on a declared port | `3000:3000` |
-| Main screen works with no secret keys | Browser speech, rule-based parser, bundled map data |
-| "Key not set" message where a feature needs one | Shown for Wispr and for the optional model; the flow continues |
-| `.env.example`, and starts without `.env` | All variables optional: `WISPR_API_KEY`, `WISPR_API_URL`, `ANTHROPIC_API_KEY` |
-| About 300 or more lines of own code | Parser, solver, DIGIPIN, directions and dialogue are all original |
-| Public GitHub repository | Includes OpenStreetMap (ODbL) and DIGIPIN (Apache 2.0) attribution |
-
-## Risks
-
-| Risk | What we do about it |
-|------|---------------------|
-| "Why not just drop a pin on a map?" | The demo shows a case where a pin is not enough: gate, lane and floor details, and a rider who speaks another language. The deck leads its second market with emergency calls, where the caller has no map. |
-| Speech recognition mangles landmark names | Phonetic matching against the gazetteer, plus a follow-up question when two places match |
-| Judge has no microphone | Sample buttons and a text box run the identical pipeline |
-| Wispr API access not granted in time | Browser provider is the default; the Wispr adapter is isolated behind the interface |
-| Solver is inaccurate on real descriptions | The evaluation set shows it early; we tune weights against it, and report the real number |
-| Kannada or Tamil voice missing on a device | Directions are always shown as text |
+| Rule | How it is met |
+|------|---------------|
+| Starts with `docker compose up` | One service from one Dockerfile |
+| Port declared | `3000:3000` |
+| Works with no secret keys | Browser speech, local parser, local storage |
+| "Key not set" message | Shown for Wispr; the flow continues |
+| `.env.example`, starts without `.env` | Both variables optional |
+| About 300+ lines of own code | About 3,500 lines across lib, components, tests |

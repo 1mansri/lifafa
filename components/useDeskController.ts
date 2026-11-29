@@ -1,0 +1,318 @@
+"use client";
+
+// Everything the desk screen does, without how it looks: speech in (browser
+// or Wispr), the conversation, the register in localStorage, spoken replies.
+// The view components only read this state and call these actions, so the
+// look can change freely without touching the voice loop.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { handle, type DeskState, type Pending, type Reply } from "@/lib/desk";
+import { familyOf, eventOf } from "@/lib/ledger";
+import { seedLedger } from "@/lib/seed";
+import { browserSpeechAvailable, listenOnce } from "@/lib/speech/browser";
+import { speak, stopSpeaking } from "@/lib/speech/speak";
+import { startWisprRecording, type Recorder } from "@/lib/speech/wispr";
+import type { Intent, Ledger } from "@/lib/types";
+
+const STORAGE_KEY = "lifafa.ledger.v1";
+
+export type Engine = "wispr" | "browser";
+export type Lang = "hi-IN" | "en-IN";
+export type MicState = "idle" | "listening" | "processing";
+export type Source = "voice" | "typed" | "demo";
+export type LogLine = {
+  heard: string;
+  reply: Reply;
+  intents: Intent[];
+  id: number;
+  /** The register just before this turn, to show what a correction or undo changed. */
+  before: Ledger;
+  /** The question that was open when this was said, if any. */
+  pendingBefore?: Pending;
+  source: Source;
+};
+
+/** The demo script: one sentence per feature, in an order that tells the story. */
+export const DEMO: { feature: string; say: string }[] = [
+  { feature: "Nayi entry", say: "Sharma ji Kanpur wale gyarah sau ek" },
+  { feature: "Do Sharma", say: "शर्मा जी 2100" },
+  { feature: "Jawab", say: "Lucknow wale" },
+  { feature: "Pichhla hisaab", say: "Bade mama ne kya diya tha?" },
+  { feature: "UPI", say: "Verma ji 2100 online" },
+  { feature: "Saamaan", say: "Gupta ji ne ek saree di" },
+  { feature: "Do ek saath", say: "Tiwari ji Jhansi wale 501, Das ji 1100" },
+  { feature: "Sudhaar", say: "nahi, 2100" },
+  { feature: "Hatao", say: "pichli entry hatao" },
+  { feature: "Kul", say: "kul kitna hua" },
+  { feature: "Cash ginti", say: "cash gina 5000" },
+];
+
+function loadLedger(): Ledger | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const l = JSON.parse(raw) as Ledger;
+    return l.version === 1 && Array.isArray(l.gifts) ? l : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLedger(l: Ledger) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(l));
+  } catch {
+    // Private window or storage blocked: the register still works for this session.
+  }
+}
+
+export function ledgerCsv(l: Ledger): string {
+  const rows = [["date", "event", "family", "relation", "place", "amount", "mode", "item", "heard"]];
+  for (const g of [...l.gifts].sort((a, b) => a.at - b.at)) {
+    const f = familyOf(l, g.familyId);
+    const e = eventOf(l, g.eventId);
+    rows.push([e?.date ?? "", e?.title ?? "", f?.display ?? "", f?.relation ?? "", f?.place ?? f?.group ?? "", String(g.amount), g.mode, g.item ?? "", g.heard]);
+  }
+  return rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+
+export function useDeskController() {
+  const [desk, setDesk] = useState<DeskState>(() => ({ ledger: seedLedger() }));
+  const [mounted, setMounted] = useState(false);
+  const [lang, setLang] = useState<Lang>("hi-IN");
+  const [wispr, setWispr] = useState<boolean | null>(null);
+  const [engine, setEngine] = useState<Engine>("browser");
+  const [mic, setMic] = useState<MicState>("idle");
+  const [interim, setInterim] = useState("");
+  const [log, setLog] = useState<LogLine[]>([]);
+  const [error, setError] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  const recRef = useRef<Recorder | null>(null);
+  const levelRef = useRef<MediaStream | null>(null);
+  const sessionRef = useRef(0);
+  const busyRef = useRef(false);
+  const deskRef = useRef(desk);
+  const mutedRef = useRef(muted);
+
+  /** Stop the extra stream opened only for the level meter. */
+  const stopLevel = useCallback(() => {
+    levelRef.current?.getTracks().forEach((t) => t.stop());
+    levelRef.current = null;
+    setStream(null);
+  }, []);
+
+  // Leaving the page stops every open microphone and any speech.
+  useEffect(
+    () => () => {
+      stopRef.current?.();
+      recRef.current?.stream.getTracks().forEach((t) => t.stop());
+      levelRef.current?.getTracks().forEach((t) => t.stop());
+      stopSpeaking();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    deskRef.current = desk;
+  }, [desk]);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const stored = loadLedger();
+    if (stored) {
+      deskRef.current = { ledger: stored };
+      // Saved register is read after mount so server and client render the same first frame.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDesk({ ledger: stored });
+    }
+    setMounted(true);
+    fetch("/api/transcribe")
+      .then((r) => r.json())
+      .then((d: { wispr?: boolean }) => {
+        setWispr(Boolean(d.wispr));
+        if (d.wispr) setEngine("wispr");
+      })
+      .catch(() => setWispr(false));
+  }, []);
+
+  useEffect(() => {
+    if (mounted) saveLedger(desk.ledger);
+  }, [desk.ledger, mounted]);
+
+  /** Run one utterance (spoken, typed, or a sample) through the desk. */
+  const run = useCallback((text: string, source: Source = "typed") => {
+    const heard = text.trim();
+    if (!heard) return;
+    const before = deskRef.current.ledger;
+    const pendingBefore = deskRef.current.pending;
+    const turn = handle(deskRef.current, heard);
+    deskRef.current = turn.state;
+    setDesk(turn.state);
+    setInterim(heard);
+    setLog((old) =>
+      [{ heard, reply: turn.reply, intents: turn.intents, id: Date.now() + Math.random(), before, pendingBefore, source }, ...old].slice(0, 8),
+    );
+    setError("");
+    if (!mutedRef.current) speak(turn.reply.say);
+  }, []);
+
+  const dictionary = useMemo(() => {
+    const words = new Set<string>();
+    for (const f of desk.ledger.families) for (const w of [f.name, f.place, f.group]) if (w) words.add(w);
+    return [...words];
+  }, [desk.ledger.families]);
+
+  const toggleMic = useCallback(async () => {
+    if (busyRef.current) return;
+    setError("");
+    stopSpeaking();
+
+    if (mic === "listening") {
+      // Stop whichever session is running, whatever engine is selected now.
+      if (stopRef.current) {
+        stopRef.current();
+        return;
+      }
+      const rec = recRef.current;
+      recRef.current = null;
+      setStream(null);
+      if (!rec) {
+        setMic("idle");
+        return;
+      }
+      busyRef.current = true;
+      setMic("processing");
+      try {
+        const text = await rec.stop();
+        if (text) run(text, "voice");
+        else setError("Kuch sunai nahi diya");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Wispr failed");
+        setEngine("browser");
+      } finally {
+        busyRef.current = false;
+        setMic("idle");
+      }
+      return;
+    }
+    if (mic === "processing") return;
+
+    if (engine === "wispr") {
+      busyRef.current = true;
+      try {
+        const rec = await startWisprRecording(dictionary, lang === "hi-IN" ? ["hi", "en"] : ["en", "hi"]);
+        recRef.current = rec;
+        setStream(rec.stream);
+        setInterim("");
+        setMic("listening");
+      } catch {
+        setError("Mic not available");
+      } finally {
+        busyRef.current = false;
+      }
+      return;
+    }
+
+    if (!browserSpeechAvailable()) {
+      setError("This browser has no speech recognition. Use Chrome or Edge, or type below.");
+      return;
+    }
+    const session = ++sessionRef.current;
+    setInterim("");
+    setMic("listening");
+    // A level meter for the browser path: a separate, read-only mic stream,
+    // dropped at once if the listening session has already ended.
+    navigator.mediaDevices
+      ?.getUserMedia({ audio: true })
+      .then((st) => {
+        if (session !== sessionRef.current) {
+          st.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        levelRef.current = st;
+        setStream(st);
+      })
+      .catch(() => {});
+    const stop = listenOnce(lang, {
+      onInterim: setInterim,
+      onFinal: (t) => run(t, "voice"),
+      onError: setError,
+      onEnd: () => {
+        sessionRef.current++;
+        stopRef.current = null;
+        setMic("idle");
+        stopLevel();
+      },
+    });
+    if (session === sessionRef.current) stopRef.current = stop;
+  }, [mic, engine, dictionary, lang, run, stopLevel]);
+
+  const [demoIndex, setDemoIndex] = useState(0);
+  const runDemo = useCallback(
+    (i: number) => {
+      const step = DEMO[i];
+      if (!step) return;
+      run(step.say, "demo");
+      setDemoIndex(i + 1 >= DEMO.length ? DEMO.length : i + 1);
+    },
+    [run],
+  );
+
+  const reset = useCallback(() => {
+    const fresh = { ledger: seedLedger() };
+    deskRef.current = fresh;
+    setDesk(fresh);
+    setLog([]);
+    setInterim("");
+    setError("");
+    setDemoIndex(0);
+  }, []);
+
+  const download = useCallback(() => {
+    const blob = new Blob(["﻿" + ledgerCsv(deskRef.current.ledger)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "shagun-register.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, []);
+
+  const noMic = mounted && engine === "browser" && !browserSpeechAvailable();
+
+  return {
+    desk,
+    ledger: desk.ledger,
+    pending: desk.pending,
+    mounted,
+    lang,
+    setLang,
+    wispr,
+    engine,
+    setEngine,
+    mic,
+    interim,
+    log,
+    latest: log[0],
+    error,
+    muted,
+    setMuted,
+    stream,
+    noMic,
+    run,
+    runDemo,
+    demoIndex,
+    setDemoIndex,
+    toggleMic,
+    reset,
+    download,
+    replay: (r: Reply) => speak(r.say),
+  };
+}
+
+export type DeskController = ReturnType<typeof useDeskController>;

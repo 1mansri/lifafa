@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en" data-state="entry">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lifafa Voice Stage</title>
+<script>
+  // state from URL before first paint
+  (function () {
+    var s = new URLSearchParams(location.search).get('state');
+    if (s === 'ask') document.documentElement.setAttribute('data-state', 'ask');
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wdth,wght@75..125,300..700&family=Anek+Latin:wdth,wght@75..125,300..700&family=Geist+Mono:wght@300..600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* 60: warm black surfaces */
+  --bg: #13100D;
+  --bg-2: #1A1612;
+  --bg-3: #241F19;
+  --line: #2B251F;
+  --line-2: #3B332A;
+  /* 30: ivory and warm greys */
+  --ink: #F1E9DC;
+  --ink-2: #B7AC9C;
+  --ink-3: #958A7C;
+  /* 10: haldi, the one live colour */
+  --haldi: #F2A73B;
+  --haldi-ink: #1C1307;
+  --haldi-dim: rgba(242, 167, 59, .09);
+  /* field keys: wedding colours, dusted down, used only as underlines and keys */
+  --f-naam: #D497AC;    /* rani pink */
+  --f-jagah: #A9BB87;   /* mehendi */
+  --f-tareeka: #CDBFA6; /* ivory */
+  --f-rakam: #86B6BC;   /* peacock */
+
+  --sans: "Anek Latin", "Anek Devanagari", system-ui, sans-serif;
+  --deva: "Anek Devanagari", "Anek Latin", sans-serif;
+  --mono: "Geist Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); color-scheme: dark; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+  font-synthesis: none; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+[lang="hi"] { font-family: var(--deva); }
+/* money: Anek's tabular figures (narrow comma, plain zero) */
+.amt { font-family: var(--sans); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+/* times, counters, device labels */
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.lucide { display: block; flex: none; width: 16px; height: 16px; stroke-width: 1.75; }
+.lucide[hidden] { display: none; }
+
+/* Optical centre line: every text run beside an icon is trimmed to cap height + baseline,
+   so Latin and Devanagari (very different font metrics) centre on the same line as the icon. */
+:is(.ix, .ctl, .seg button, .prompt) > :is(span, b),
+.ro-v { text-box: trim-both cap alphabetic; }
+.ix { display: inline-flex; align-items: center; gap: 8px; }
+
+/* state switches */
+[data-state="entry"] .only-ask,
+[data-state="ask"] .only-entry { display: none !important; }
+
+/* ---------- shared controls: one height, one centre line ---------- */
+.ctl {
+  height: 32px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px;
+  color: var(--ink-2); font-size: 13px; font-weight: 500; line-height: 1.2;
+  white-space: nowrap; transition: background .15s, color .15s;
+}
+.ctl:hover { background: var(--bg-3); color: var(--ink); }
+.ctl.icon { width: 32px; padding: 0; justify-content: center; }
+.seg {
+  height: 32px; display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--line-2); border-radius: 8px;
+}
+.seg button {
+  height: 26px; padding: 0 10px; border-radius: 6px; font-size: 13px; line-height: 1.2;
+  color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center;
+}
+.seg button[lang="hi"] { font-size: 14px; }
+.seg button.on { background: var(--bg-3); color: var(--ink); }
+.seg .short { display: none; }
+kbd {
+  height: 22px; display: inline-flex; align-items: center; padding: 0 7px;
+  font: 500 12px/1 var(--mono); color: var(--ink-2);
+  border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px;
+}
+
+/* ---------- screen ---------- */
+.screen { height: min(100vh, 940px); min-height: 760px; display: flex; flex-direction: column; }
+
+.top {
+  height: 56px; flex: none; display: flex; align-items: center; gap: 18px;
+  padding: 0 20px 0 28px; border-bottom: 1px solid var(--line);
+}
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.mark { display: block; width: 24px; height: 18px; flex: none; color: var(--ink); }
+.brand-words { display: inline-flex; align-items: baseline; gap: 8px; }
+.brand-words > span { text-box: trim-both cap alphabetic; }
+.wordmark { font-size: 20px; font-weight: 620; letter-spacing: -.01em; line-height: 1.2; }
+.wordmark-hi { font-size: 15px; color: var(--ink-3); line-height: 1.2; }
+.top .sep { width: 1px; height: 20px; background: var(--line-2); }
+.wedding { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; line-height: 1.2; }
+.wedding > span { text-box: trim-both cap alphabetic; }
+.wedding .date { font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 560px; }
+
+/* ---------- stage ---------- */
+.stage { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.stage-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 30px 56px 0; }
+
+.meta-row { display: flex; align-items: center; justify-content: space-between; height: 20px; font-size: 13px; line-height: 1.2; color: var(--ink-3); }
+.meta-row .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.meta-row .status { color: var(--ink-2); }
+.meta-row .status.ask { color: var(--haldi); }
+[data-state="ask"] .meta-row .dot { background: var(--haldi); animation: blink 1.1s steps(2, jump-none) infinite; }
+
+.heard {
+  margin-top: 26px; display: flex; flex-wrap: wrap; align-items: flex-start;
+  column-gap: .3em; row-gap: 24px;
+  font-family: var(--deva); font-weight: 500; font-size: clamp(40px, 6.15vw, 92px);
+  line-height: 1.2; color: var(--ink);
+}
+.ph { display: inline-flex; flex-direction: column; align-items: flex-start; white-space: nowrap; }
+.ph .w {
+  text-decoration: underline; text-decoration-color: var(--fc);
+  text-decoration-thickness: max(3px, .04em); text-underline-offset: .3em;
+  text-decoration-skip-ink: none;
+}
+.ph .tag { margin-top: 4px; font: 400 13px/1 var(--mono); color: var(--fc); letter-spacing: .02em; }
+.naam { --fc: var(--f-naam); }
+.jagah { --fc: var(--f-jagah); }
+.tareeka { --fc: var(--f-tareeka); }
+.rakam { --fc: var(--f-rakam); }
+
+.reply { margin: 22px 0 28px; gap: 12px; font-size: 22px; line-height: 1.4; color: var(--ink-2); }
+.reply .lucide { width: 20px; height: 20px; color: var(--ink-3); }
+
+.question { margin: 22px 0 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.question .q { gap: 12px; font-size: 30px; line-height: 1.4; color: var(--ink); }
+.question .q .lucide { width: 24px; height: 24px; color: var(--haldi); }
+.question .roman { padding-left: 36px; font-size: 14px; color: var(--ink-3); }
+
+/* readouts: a device display */
+.readouts {
+  margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.ro { padding: 18px 20px 20px; border-left: 1px solid var(--line); min-width: 0; }
+.ro:first-child { border-left: 0; padding-left: 0; }
+.ro-l {
+  display: flex; align-items: center; gap: 8px; height: 12px;
+  font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3);
+}
+.ro-l::before { content: ""; width: 12px; height: 3px; border-radius: 2px; background: var(--fc); }
+.ro-v { margin-top: 24px; font-size: 34px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+.ro.missing { background: var(--haldi-dim); padding-left: 20px; }
+.ro.missing .ro-l { color: var(--haldi); }
+.ro.missing .ro-l::before { background: var(--haldi); }
+.slot { display: flex; align-items: flex-end; gap: 10px; height: 22px; }
+.slot .caret { width: 3px; height: 30px; border-radius: 2px; background: var(--haldi); animation: blink 1s steps(2, jump-none) infinite; }
+.slot .q { font: 500 16px/1 var(--sans); color: var(--haldi); text-box: trim-both cap alphabetic; }
+@keyframes blink { 0% { opacity: 1; } 100% { opacity: .25; } }
+
+.prev { height: 50px; gap: 10px; font-size: 14px; line-height: 1.2; color: var(--ink-3); }
+.prev .amt { font-size: 15px; font-weight: 500; color: var(--ink); }
+.prev .where { color: var(--ink-2); }
+
+/* ask: choices as hardware keys */
+.keys { display: grid; grid-template-columns: 1fr 1fr .8fr; gap: 10px; padding: 16px 0 0; margin-bottom: auto; }
+/* ask: readouts follow the question, keys attach under the empty Jagah, free space goes above the mic */
+[data-state="ask"] .readouts { margin-top: 0; }
+.key {
+  text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px;
+  background: var(--bg-3); border: 1px solid var(--line-2); border-bottom: 3px solid #0B0907;
+  border-radius: 10px; transition: transform .08s, border-color .15s;
+}
+.key:hover { border-color: #554A3D; border-bottom-color: #0B0907; }
+.key:active { transform: translateY(2px); }
+.key-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.key-name { gap: 8px; font-size: 19px; font-weight: 600; line-height: 1.3; color: var(--ink); }
+.key-name .lucide { width: 18px; height: 18px; color: var(--ink-2); }
+.key-sub { font-size: 13px; line-height: 1.35; color: var(--ink-3); }
+.key-sub .amt { font-weight: 500; color: var(--ink-2); }
+.key.likely { border-color: rgba(242, 167, 59, .6); border-bottom-color: #0B0907; }
+
+/* ---------- console: mic, meter, type ---------- */
+.console { padding: 18px 56px 18px; display: grid; gap: 16px; }
+.mic-row { display: flex; align-items: center; gap: 22px; }
+.mic {
+  position: relative; width: 72px; height: 72px; flex: none; border-radius: 50%;
+  display: grid; place-items: center; background: var(--haldi); color: var(--haldi-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(0, 0, 0, .16),
+              0 0 0 6px var(--bg-2), 0 0 0 7px var(--line-2);
+  margin: 7px;
+}
+.mic .lucide { width: 28px; height: 28px; stroke-width: 2; }
+.mic::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid var(--haldi); opacity: 0; }
+.listening .mic::after { animation: ring 1.6s ease-out infinite; }
+@keyframes ring { 0% { opacity: .7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.18); } }
+.mic-info { flex: 1; min-width: 0; display: grid; gap: 14px; }
+.prompt { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+.meter { display: flex; align-items: center; gap: 3px; height: 12px; }
+.meter i { flex: 1; max-width: 9px; height: 100%; border-radius: 2px; background: var(--line-2); }
+.meter i.on { background: var(--haldi); }
+.engine { display: grid; gap: 10px; justify-items: end; font-size: 13px; line-height: 1.2; color: var(--ink-2); }
+.engine .ix, .engine-m .ix { white-space: nowrap; }
+.engine .lucide, .engine-m .lucide { color: var(--ink-3); }
+.engine .muted, .engine-m .muted { color: var(--ink-3); }
+.engine-m { display: none; }
+
+.type-row { display: flex; gap: 8px; }
+.field {
+  flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 10px;
+}
+.field:focus-within { border-color: #5A4E40; }
+.field .lucide { color: var(--ink-3); }
+.field input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; font-size: 15px; color: var(--ink); }
+.field input::placeholder { color: var(--ink-3); }
+.btn {
+  height: 44px; padding: 0 22px; border-radius: 10px; display: inline-flex; align-items: center;
+  background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; line-height: 1.2;
+}
+.btn > span { text-box: trim-both cap alphabetic; }
+.btn:hover { background: #fff; }
+
+/* demo stepper: a transport strip fixed to the stage */
+.demo {
+  height: 52px; flex: none; display: flex; align-items: center; gap: 16px;
+  padding: 0 20px 0 56px; background: var(--bg-2); border-top: 1px solid var(--line);
+}
+.demo-tag { font-size: 13px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.demo-tag .mono { color: var(--ink-2); }
+.demo-title { font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; text-box: trim-both cap alphabetic; }
+.demo-line { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-ctl { display: flex; align-items: center; gap: 6px; }
+.ctl.play { color: var(--ink); }
+
+/* ---------- register rail ---------- */
+.rail {
+  min-height: 0; overflow: auto; display: flex; flex-direction: column;
+  padding: 24px 32px 0; background: var(--bg-2); border-left: 1px solid var(--line);
+}
+.rail-head { display: flex; align-items: center; justify-content: space-between; height: 32px; }
+.rail-head h2 { display: inline-flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 600; line-height: 1.2; }
+.rail-head .count { font-size: 14px; font-weight: 400; color: var(--ink-3); }
+.rail-actions { display: flex; gap: 8px; }
+
+.total { margin-top: 30px; }
+.total .lbl { font-size: 13px; color: var(--ink-3); }
+.total .big { display: block; margin-top: 6px; font-size: 88px; font-weight: 400; line-height: 1; letter-spacing: -.035em; }
+.splits {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 26px;
+  padding-top: 16px; border-top: 1px solid var(--line);
+}
+.splits > div { min-width: 0; }
+.splits dt { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.splits dt i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.splits dd { margin-top: 6px; font-size: 19px; font-weight: 500; line-height: 1.25; white-space: nowrap; }
+.splits dd small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+
+.reg { list-style: none; margin-top: 30px; }
+.row {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr) 64px 76px 104px;
+  grid-template-areas: "t n m r p" "t j m r p";
+  column-gap: 12px; row-gap: 2px; align-items: center; padding: 13px 0; border-top: 1px solid var(--line);
+}
+.row.head { grid-template-areas: "t n m r p"; padding: 0 0 10px; border-top: 0; }
+.row.head > span { font: 400 12px/1.2 var(--sans); color: var(--ink-3); }
+.row .t { grid-area: t; font-size: 13px; color: var(--ink-3); }
+.row .n { grid-area: n; font-size: 15px; font-weight: 500; line-height: 1.25; }
+.row .j { grid-area: j; font-size: 13px; line-height: 1.25; color: var(--ink-3); }
+.row .m { grid-area: m; font-size: 14px; color: var(--ink-2); }
+.row .r { grid-area: r; justify-self: end; font-size: 16px; font-weight: 500; }
+.row .r.thing { font-weight: 400; font-size: 15px; color: var(--ink-2); }
+.row .p { grid-area: p; justify-self: end; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.row.fresh .t { color: var(--haldi); }
+
+.rail-foot {
+  margin-top: auto; height: 52px; flex: none; display: flex; align-items: center; gap: 8px 16px;
+  font-size: 13px; line-height: 1.2; color: var(--ink-3); border-top: 1px solid var(--line);
+}
+.rail-foot .lucide { color: var(--ink-3); }
+.rail-foot b { font-weight: 400; color: var(--ink-2); }
+
+/* ---------- how it works ---------- */
+.how { padding: 112px 56px 104px; border-top: 1px solid var(--line); }
+.how-in { max-width: 1328px; }
+.how-head h2 { font-size: 60px; font-weight: 600; font-stretch: 88%; line-height: 1.04; letter-spacing: -.02em; text-wrap: balance; }
+.how-head p { margin-top: 16px; font-size: 19px; line-height: 1.45; color: var(--ink-2); max-width: 64ch; text-wrap: pretty; }
+.how-grid { margin-top: 64px; display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 56px; align-items: start; }
+.flow { list-style: none; }
+.step { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; padding: 26px 0 28px; border-top: 1px solid var(--line); }
+.step:last-child { border-bottom: 1px solid var(--line); }
+.step-n { gap: 12px; height: 28px; font-size: 17px; font-weight: 600; line-height: 1.2; align-self: start; }
+.step-n .n {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  border: 1px solid var(--line-2); font: 500 13px/1 var(--mono); color: var(--ink-2); text-box: none;
+}
+.step-body { min-width: 0; }
+.said { display: flex; align-items: center; gap: 20px; }
+.wave { display: block; width: 92px; height: 36px; flex: none; color: var(--ink-3); }
+.said .s { font-size: 36px; font-weight: 500; line-height: 1.3; color: var(--ink-2); white-space: nowrap; }
+.nw { white-space: nowrap; }
+.heard.sm { margin-top: 0; font-size: 36px; row-gap: 12px; }
+.heard.sm .tag { margin-top: 4px; font-size: 12px; }
+.slip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+.slip .ro { padding: 16px 16px 18px; }
+.slip .ro:first-child { padding-left: 16px; }
+.slip .ro-v { margin-top: 18px; font-size: 24px; }
+.slip-foot { margin-top: 14px; display: flex; align-items: center; gap: 20px; font-size: 14px; line-height: 1.2; color: var(--ink-3); }
+.slip-foot .ok { color: var(--ink-2); }
+.slip-foot .amt { color: var(--ink-2); font-weight: 500; }
+
+.askdemo { border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg-2); padding: 26px 28px 20px; }
+.askdemo h3 { font-size: 20px; font-weight: 600; line-height: 1.2; }
+.log { list-style: none; margin-top: 18px; }
+.log li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
+.log .who { font: 400 12px/30px var(--mono); color: var(--ink-3); }
+.log .say { display: block; font-size: 22px; line-height: 30px; font-weight: 500; }
+.log .say.q { display: flex; gap: 10px; }
+.log .say.q .lucide { width: 20px; height: 20px; color: var(--haldi); }
+.mini-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mk {
+  height: 40px; display: inline-flex; align-items: center; gap: 10px; padding: 0 12px;
+  background: var(--bg-3); border: 1px solid var(--line-2); border-bottom: 2px solid #0B0907; border-radius: 8px;
+  font-size: 14px; font-weight: 600; line-height: 1.2;
+}
+.mk .amt { font-weight: 400; font-size: 13px; color: var(--ink-3); }
+.mk.picked { border-color: rgba(242, 167, 59, .6); border-bottom-color: #0B0907; }
+.log .done { height: 30px; font-size: 15px; line-height: 1.2; color: var(--ink-2); }
+
+.facts { list-style: none; margin-top: 56px; display: flex; gap: 36px; font-size: 15px; line-height: 1.2; color: var(--ink-2); }
+.facts .lucide { color: var(--ink-3); }
+.facts li { gap: 10px; }
+
+/* ---------- mid widths ---------- */
+@media (max-width: 1240px) {
+  .app { grid-template-columns: minmax(0, 1fr) 460px; }
+  .stage-body, .console { padding-left: 40px; padding-right: 40px; }
+  .demo { padding-left: 40px; }
+  .rail { padding-left: 24px; padding-right: 24px; }
+  .row { grid-template-columns: 58px minmax(0, 1fr) 58px 70px 96px; column-gap: 10px; }
+  .total .big { font-size: 72px; }
+  .how { padding-left: 40px; padding-right: 40px; }
+  .how-grid { grid-template-columns: 1fr; }
+  .askdemo { max-width: 560px; }
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 760px) {
+  body { font-size: 16px; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .screen { height: auto; min-height: 0; }
+  .top { height: 60px; gap: 12px; padding: 0 12px 0 16px; }
+  .wordmark-hi, .top .sep, .wedding .date { display: none; }
+  .wedding { min-width: 0; font-size: 14px; color: var(--ink-2); }
+  .wedding > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-box: none; line-height: 1.4; }
+  .controls { gap: 6px; }
+  .seg { height: 44px; padding: 3px; }
+  .seg button { height: 36px; min-width: 38px; padding: 0 8px; }
+  .seg button[lang="hi"] { font-size: 15px; }
+  .seg .long { display: none; }
+  .seg .short { display: inline; }
+  .ctl.icon { width: 44px; height: 44px; }
+
+  .app { display: block; }
+  .stage-body { padding: 22px 16px 0; }
+  .heard { margin-top: 20px; font-size: clamp(36px, 11vw, 52px); row-gap: 18px; }
+  .ph .tag { margin-top: 2px; }
+  .reply { margin: 20px 0 0; font-size: 19px; gap: 10px; }
+  .question { margin: 20px 0 0; gap: 8px; }
+  .question .q { font-size: 24px; gap: 10px; }
+  .question .q .lucide { width: 20px; height: 20px; }
+  .question .roman { padding-left: 30px; }
+  .readouts { margin-top: 24px; grid-template-columns: 1fr 1fr; }
+  .ro { padding: 16px 14px 18px; }
+  .readouts .ro.naam, .readouts .ro.tareeka { border-left: 0; padding-left: 0; }
+  .readouts .ro.tareeka, .readouts .ro.rakam { border-top: 1px solid var(--line); }
+  .ro-v { font-size: 28px; margin-top: 20px; }
+  .ro.missing { padding-left: 14px; }
+  .slot .caret { height: 26px; }
+  .prev { height: auto; padding: 16px 0 2px; flex-wrap: wrap; gap: 6px 10px; font-size: 15px; }
+
+  [data-state="ask"] .meta-row { order: -2; }
+  [data-state="ask"] .heard { order: -1; }
+  [data-state="ask"] .question { order: 1; }
+  [data-state="ask"] .keys { order: 2; }
+  [data-state="ask"] .readouts { order: 3; margin-top: 24px; }
+  .keys { grid-template-columns: 1fr; gap: 8px; padding: 18px 0 0; }
+  .key {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    grid-template-areas: "name kbd" "s1 s1" "s2 s2"; gap: 4px 10px; padding: 12px 14px; min-height: 56px;
+  }
+  .key-top { display: contents; }
+  .key-top .key-name { grid-area: name; font-size: 18px; }
+  .key-top kbd { grid-area: kbd; }
+  .key .ks1 { grid-area: s1; }
+  .key .ks2 { grid-area: s2; }
+
+  .console { padding: 20px 16px 0; gap: 12px; }
+  .mic-row {
+    position: fixed; z-index: 20; left: 0; right: 0; bottom: 0;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom)) 16px; gap: 14px;
+    background: var(--bg); border-top: 1px solid var(--line-2);
+  }
+  .mic { order: 2; width: 60px; height: 60px; margin: 7px; }
+  .mic .lucide { width: 26px; height: 26px; }
+  .mic-info { gap: 12px; }
+  .prompt { font-size: 16px; }
+  .prompt kbd, .engine { display: none; }
+  .meter { height: 10px; }
+  .type-row .field, .type-row .btn { height: 48px; }
+  .field input { font-size: 16px; }
+  .engine-m { display: flex; gap: 10px 16px; flex-wrap: wrap; font-size: 13px; line-height: 1.2; color: var(--ink-2); padding: 4px 0 0; }
+
+  .demo {
+    height: auto; flex-wrap: wrap; gap: 12px; margin-top: 24px;
+    padding: 12px 12px 14px 16px; border-bottom: 1px solid var(--line);
+  }
+  .demo-line { order: 3; flex: 1 0 100%; font-size: 14px; line-height: 1.35; white-space: normal; }
+  .demo-ctl { margin-left: auto; }
+  .demo-ctl .ctl { height: 44px; }
+  .demo-ctl .ctl.icon { width: 44px; }
+
+  .rail { border-left: 0; padding: 30px 16px 0; overflow: visible; }
+  .rail-head { height: auto; flex-wrap: wrap; gap: 12px; }
+  .rail-actions .ctl { height: 44px; }
+  .total .big { font-size: 72px; }
+  .splits { grid-template-columns: 1fr 1fr; row-gap: 16px; }
+  .reg { margin-top: 26px; }
+  .row.head { display: none; }
+  .row {
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "n n n n r" "j m t . p";
+    column-gap: 12px; row-gap: 6px; padding: 14px 0;
+  }
+  .row .n { font-size: 16px; }
+  .row .r { font-size: 17px; }
+  .row .t, .row .m { font-size: 13px; color: var(--ink-3); }
+  .rail-foot { height: auto; padding: 18px 0 28px; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+  .how { padding: 64px 16px 56px; }
+  .how-head h2 { font-size: 42px; }
+  .how-head p { font-size: 17px; }
+  .how-grid { margin-top: 40px; gap: 40px; }
+  .step { grid-template-columns: 1fr; gap: 16px; padding: 22px 0 24px; }
+  .said { gap: 14px; align-items: flex-start; }
+  .wave { width: 52px; height: 30px; margin-top: 4px; }
+  .said .s, .heard.sm { font-size: 27px; }
+  .said .s { white-space: normal; }
+  .heard.sm { row-gap: 14px; }
+  .slip { grid-template-columns: 1fr 1fr; }
+  .slip .ro.tareeka { border-left: 0; }
+  .slip .ro.tareeka, .slip .ro.rakam { border-top: 1px solid var(--line); }
+  .slip .ro-v { font-size: 22px; }
+  .askdemo { padding: 22px 18px 16px; }
+  .log li { grid-template-columns: 48px minmax(0, 1fr); }
+  .log .say { font-size: 20px; }
+  .mk { height: 44px; }
+  .facts { flex-direction: column; gap: 18px; margin-top: 40px; }
+}
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 24 18" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="16" rx="2.5" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M2.2 1.8h19.6L12 9.6z" style="fill:var(--haldi)"/>
+      </svg>
+      <span class="brand-words"><span class="wordmark">Lifafa</span><span class="wordmark-hi" lang="hi">लिफ़ाफ़ा</span></span>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="wedding"><span>Rahul weds Priya</span><span class="date mono">29 Nov</span></div>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Reply language">
+        <button class="on" lang="hi" aria-pressed="true" aria-label="हिंदी"><span class="long">हिंदी</span><span class="short">हि</span></button>
+        <button aria-pressed="false" aria-label="English"><span class="long">English</span><span class="short">En</span></button>
+      </div>
+      <button class="ctl icon" id="sound" aria-label="Sound on" aria-pressed="true">
+        <i data-lucide="volume-2" class="when-on"></i><i data-lucide="volume-x" class="when-off" hidden></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="app">
+    <section class="stage" aria-label="Voice">
+      <div class="stage-body">
+        <div class="meta-row">
+          <span class="ix"><span class="dot"></span><span>Suna</span><span class="mono">2:58 pm</span></span>
+          <span class="status ix only-entry"><i data-lucide="check"></i><span>Likh liya</span></span>
+          <span class="status ask ix only-ask"><span>Jagah chahiye</span></span>
+        </div>
+
+        <!-- what was heard, phrase by phrase, each underlined in the field it filled -->
+        <p class="heard only-entry" lang="hi" aria-label="शर्मा जी कानपुर वाले ग्यारह सौ एक">
+          <span class="ph naam"><span class="w">शर्मा जी</span><span class="tag">Naam</span></span>
+          <span class="ph jagah"><span class="w">कानपुर वाले</span><span class="tag">Jagah</span></span>
+          <span class="ph rakam"><span class="w">ग्यारह सौ एक</span><span class="tag">Rakam</span></span>
+        </p>
+        <p class="heard only-ask" lang="hi" aria-label="शर्मा जी 2100">
+          <span class="ph naam"><span class="w">शर्मा जी</span><span class="tag">Naam</span></span>
+          <span class="ph rakam"><span class="w">2100</span><span class="tag">Rakam</span></span>
+        </p>
+
+        <p class="reply ix only-entry"><i data-lucide="volume-2"></i><span lang="hi">लिख लिया। पिछली बार इक्कीस सौ।</span></p>
+        <div class="question only-ask">
+          <p class="q ix"><i data-lucide="message-circle-question"></i><span lang="hi">दो शर्मा परिवार मिले। कौन से?</span></p>
+          <span class="roman">Do Sharma parivar mile. Kaun se?</span>
+        </div>
+
+        <div class="readouts">
+          <div class="ro naam"><div class="ro-l">Naam</div><div class="ro-v" lang="hi">शर्मा जी</div></div>
+          <div class="ro jagah only-entry"><div class="ro-l">Jagah</div><div class="ro-v" lang="hi">कानपुर</div></div>
+          <div class="ro jagah missing only-ask"><div class="ro-l">Jagah</div><div class="ro-v"><span class="slot"><span class="caret"></span><span class="q">Kaun se?</span></span></div></div>
+          <div class="ro tareeka"><div class="ro-l">Tareeka</div><div class="ro-v">Cash</div></div>
+          <div class="ro rakam"><div class="ro-l">Rakam</div><div class="ro-v amt only-entry">₹1,101</div><div class="ro-v amt only-ask">₹2,100</div></div>
+        </div>
+
+        <div class="prev ix only-entry">
+          <i data-lucide="history"></i><span>Pichhli baar</span><span class="amt">₹2,100</span><span class="where">Rohit ki shaadi, Nov 2024</span>
+        </div>
+
+        <div class="keys only-ask" role="group" aria-label="Kaun se?">
+          <button class="key likely">
+            <span class="key-top"><span class="key-name">Kanpur wale</span><kbd>1</kbd></span>
+            <span class="key-sub ks1">Pichhli baar <span class="amt">₹2,100</span></span>
+            <span class="key-sub ks2">Rohit ki shaadi, Nov 2024</span>
+          </button>
+          <button class="key">
+            <span class="key-top"><span class="key-name">Lucknow wale</span><kbd>2</kbd></span>
+            <span class="key-sub ks1">Pichhli baar <span class="amt">₹1,100</span></span>
+            <span class="key-sub ks2">Neha ki shaadi, Feb 2023</span>
+          </button>
+          <button class="key">
+            <span class="key-top"><span class="key-name ix"><i data-lucide="user-plus"></i><span>Naya parivar</span></span><kbd>3</kbd></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="console">
+        <div class="mic-row">
+          <button class="mic" id="mic" aria-label="Mic: dabaiye aur boliye"><i data-lucide="mic"></i></button>
+          <div class="mic-info">
+            <div class="prompt">
+              <span class="only-entry">Dabaiye aur boliye</span>
+              <span class="only-ask">Bas boliye: Kanpur wale</span>
+              <kbd>Space</kbd>
+            </div>
+            <div class="meter" aria-hidden="true"></div>
+          </div>
+          <div class="engine">
+            <span class="ix"><i data-lucide="audio-lines"></i><span>Browser speech</span></span>
+            <span class="ix muted"><i data-lucide="key-round"></i><span>Wispr key not set</span></span>
+          </div>
+        </div>
+        <form class="type-row" onsubmit="return false">
+          <label class="field"><i data-lucide="keyboard"></i><input type="text" placeholder="Verma ji 2100 online" aria-label="Type instead of speaking"></label>
+          <button class="btn" type="submit"><span>Likho</span></button>
+        </form>
+        <div class="engine-m">
+          <span class="ix"><i data-lucide="audio-lines"></i><span>Browser speech</span></span>
+          <span class="ix muted"><i data-lucide="key-round"></i><span>Wispr key not set</span></span>
+        </div>
+      </div>
+
+      <div class="demo" aria-label="Demo script">
+        <span class="demo-tag ix"><span>Demo</span><span class="mono" id="step-n">1/11</span></span>
+        <span class="demo-title" id="step-t">Nayi entry</span>
+        <span class="demo-line" id="step-s">“Sharma ji Kanpur wale gyarah sau ek”</span>
+        <div class="demo-ctl">
+          <button class="ctl icon" id="step-prev" aria-label="Previous step"><i data-lucide="chevron-left"></i></button>
+          <button class="ctl play" id="step-play"><i data-lucide="play"></i><span>Chalao</span></button>
+          <button class="ctl icon" id="step-next" aria-label="Next step"><i data-lucide="chevron-right"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Aaj ka register">
+      <div class="rail-head">
+        <h2>Aaj ka register <span class="count">5 lifafe</span></h2>
+        <div class="rail-actions">
+          <button class="ctl"><i data-lucide="download"></i><span>CSV</span></button>
+          <button class="ctl"><i data-lucide="rotate-ccw"></i><span>Demo reset</span></button>
+        </div>
+      </div>
+
+      <div class="total">
+        <span class="lbl">Kul</span>
+        <span class="big amt">₹8,802</span>
+      </div>
+      <dl class="splits">
+        <div><dt>Cash</dt><dd class="amt">₹6,702</dd></div>
+        <div><dt>UPI</dt><dd class="amt">₹2,100</dd></div>
+        <div><dt>Saamaan</dt><dd class="amt">1 <small>Saree</small></dd></div>
+        <div><dt>Abhi aane baaki</dt><dd class="amt">9</dd></div>
+      </dl>
+
+      <ol class="reg">
+        <li class="row head" aria-hidden="true"><span class="t">Samay</span><span class="n">Naam</span><span class="m">Tareeka</span><span class="r">Rakam</span><span class="p">Pichhli baar</span></li>
+        <li class="row fresh"><span class="t mono">2:58 pm</span><span class="n">Sharma ji</span><span class="j">Kanpur</span><span class="m">Cash</span><span class="r amt">₹1,101</span><span class="p amt">₹2,100 (2024)</span></li>
+        <li class="row"><span class="t mono">2:55 pm</span><span class="n">Verma ji</span><span class="j">Aliganj</span><span class="m">UPI</span><span class="r amt">₹2,100</span><span class="p amt">₹1,100 (2023)</span></li>
+        <li class="row"><span class="t mono">2:51 pm</span><span class="n">Bade mama</span><span class="j">Lucknow</span><span class="m">Cash</span><span class="r amt">₹5,100</span><span class="p amt">₹5,100 (2024)</span></li>
+        <li class="row"><span class="t mono">2:47 pm</span><span class="n">Gupta ji</span><span class="j">Gomti Nagar</span><span class="m">Saamaan</span><span class="r thing">Saree</span><span class="p amt">₹1,100 (2024)</span></li>
+        <li class="row"><span class="t mono">2:40 pm</span><span class="n">Tiwari ji</span><span class="j">Jhansi</span><span class="m">Cash</span><span class="r amt">₹501</span><span class="p">Naya parivar</span></li>
+      </ol>
+
+      <div class="rail-foot">
+        <span class="ix"><i data-lucide="history"></i><span>Pichhli shaadiyan</span></span>
+        <span class="ix"><b>Neha ki shaadi</b><span>Feb 2023</span></span>
+        <span class="ix"><b>Rohit ki shaadi</b><span>Nov 2024</span></span>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<section class="how" aria-labelledby="how-h">
+  <div class="how-in">
+    <div class="how-head">
+      <h2 id="how-h">Shaadi ki diary, ab bolkar</h2>
+      <p>Ek vaakya boliye. Lifafa naam, jagah aur rakam khud likh leta hai.</p>
+    </div>
+
+    <div class="how-grid">
+      <ol class="flow">
+        <li class="step">
+          <div class="step-n ix"><span class="n">1</span><span>Boliye</span></div>
+          <div class="step-body said">
+            <svg class="wave" id="wave" viewBox="0 0 92 36" aria-hidden="true"></svg>
+            <span class="s" lang="hi"><span class="nw">शर्मा जी</span> <span class="nw">कानपुर वाले</span> <span class="nw">ग्यारह सौ एक</span></span>
+          </div>
+        </li>
+        <li class="step">
+          <div class="step-n ix"><span class="n">2</span><span>Samjha</span></div>
+          <div class="step-body">
+            <p class="heard sm" lang="hi">
+              <span class="ph naam"><span class="w">शर्मा जी</span><span class="tag">Naam</span></span>
+              <span class="ph jagah"><span class="w">कानपुर वाले</span><span class="tag">Jagah</span></span>
+              <span class="ph rakam"><span class="w">ग्यारह सौ एक</span><span class="tag">Rakam</span></span>
+            </p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="step-n ix"><span class="n">3</span><span>Likh liya</span></div>
+          <div class="step-body">
+            <div class="slip">
+              <div class="ro naam"><div class="ro-l">Naam</div><div class="ro-v" lang="hi">शर्मा जी</div></div>
+              <div class="ro jagah"><div class="ro-l">Jagah</div><div class="ro-v" lang="hi">कानपुर</div></div>
+              <div class="ro tareeka"><div class="ro-l">Tareeka</div><div class="ro-v">Cash</div></div>
+              <div class="ro rakam"><div class="ro-l">Rakam</div><div class="ro-v amt">₹1,101</div></div>
+            </div>
+            <div class="slip-foot">
+              <span class="ix ok"><i data-lucide="check"></i><span>Likh liya</span></span>
+              <span class="ix"><i data-lucide="history"></i><span>Pichhli baar</span><span class="amt">₹2,100</span></span>
+            </div>
+          </div>
+        </li>
+      </ol>
+
+      <div class="askdemo">
+        <h3>Shak ho, to poochhta hai</h3>
+        <ol class="log">
+          <li><span class="who">Aap</span><span class="say" lang="hi">शर्मा जी 2100</span></li>
+          <li>
+            <span class="who">Lifafa</span>
+            <div>
+              <span class="say q ix"><i data-lucide="message-circle-question"></i><span lang="hi">दो शर्मा परिवार मिले। कौन से?</span></span>
+              <div class="mini-keys">
+                <span class="mk ix picked"><span>Kanpur wale</span><span class="amt">₹2,100</span></span>
+                <span class="mk ix"><span>Lucknow wale</span><span class="amt">₹1,100</span></span>
+              </div>
+            </div>
+          </li>
+          <li><span class="who">Aap</span><span class="say">Kanpur wale</span></li>
+          <li><span class="who">Lifafa</span><span class="done ix"><i data-lucide="check"></i><span>Likh liya</span></span></li>
+        </ol>
+      </div>
+    </div>
+
+    <ul class="facts">
+      <li class="ix"><i data-lucide="key-round"></i><span>Koi key nahi</span></li>
+      <li class="ix"><i data-lucide="cpu"></i><span>Offline parser</span></li>
+      <li class="ix"><i data-lucide="smartphone"></i><span>Data aapke phone par</span></li>
+    </ul>
+  </div>
+</section>
+
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
+<script>
+  if (window.lucide) lucide.createIcons();
+
+  var root = document.documentElement;
+
+  // level meter: live input level as LED segments
+  var meter = document.querySelector('.meter');
+  var SEG = 40, segs = [];
+  for (var i = 0; i < SEG; i++) { var s = document.createElement('i'); meter.appendChild(s); segs.push(s); }
+  var level = 0;
+  function tick() {
+    var listening = root.classList.contains('listening');
+    var target = listening ? 0.42 + Math.random() * 0.4 : 0.04 + Math.random() * 0.05;
+    level += (target - level) * 0.45;
+    var lit = Math.round(level * SEG);
+    for (var k = 0; k < SEG; k++) segs[k].classList.toggle('on', k < lit);
+  }
+  if (root.getAttribute('data-state') === 'ask') root.classList.add('listening');
+  setInterval(tick, 90); tick();
+
+  function toggleMic() { root.classList.toggle('listening'); }
+  document.getElementById('mic').addEventListener('click', toggleMic);
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' && !/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); toggleMic(); }
+  });
+
+  // language toggle
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.seg button').forEach(function (x) { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+    });
+  });
+
+  // sound toggle
+  var sound = document.getElementById('sound');
+  sound.addEventListener('click', function () {
+    var on = sound.getAttribute('aria-pressed') !== 'true';
+    sound.setAttribute('aria-pressed', String(on));
+    sound.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+    sound.querySelector('.when-on').hidden = !on;
+    sound.querySelector('.when-off').hidden = on;
+  });
+
+  // demo stepper
+  var steps = [
+    { t: 'Nayi entry', s: 'Sharma ji Kanpur wale gyarah sau ek', state: 'entry' },
+    { t: 'Do Sharma', s: 'Sharma ji 2100', state: 'ask' },
+    { t: 'Jawab', s: 'Kanpur wale', state: 'entry' }
+  ];
+  var step = 0;
+  function showStep() {
+    var d = steps[step % steps.length];
+    document.getElementById('step-n').textContent = (step + 1) + '/11';
+    document.getElementById('step-t').textContent = d.t;
+    document.getElementById('step-s').textContent = '“' + d.s + '”';
+  }
+  document.getElementById('step-prev').onclick = function () { step = Math.max(0, step - 1); showStep(); };
+  document.getElementById('step-next').onclick = function () { step = Math.min(10, step + 1); showStep(); };
+  document.getElementById('step-play').onclick = function () {
+    var d = steps[step % steps.length];
+    root.setAttribute('data-state', d.state);
+    root.classList.toggle('listening', d.state === 'ask');
+  };
+
+  // choice keys
+  document.querySelectorAll('.key').forEach(function (k) {
+    k.addEventListener('click', function () {
+      document.querySelectorAll('.key').forEach(function (x) { x.classList.remove('likely'); });
+      k.classList.add('likely');
+    });
+  });
+
+  // waveform for "Boliye": the shape of one spoken sentence
+  var wave = document.getElementById('wave'), n = 23, out = '';
+  for (var w = 0; w < n; w++) {
+    var env = Math.sin(Math.PI * (w + 0.5) / n);
+    var h = Math.max(3, Math.round(34 * env * (0.45 + 0.55 * Math.abs(Math.sin(w * 1.7) * Math.cos(w * 0.6)))));
+    out += '<rect x="' + (w * 4) + '" y="' + ((36 - h) / 2) + '" width="2" height="' + h + '" rx="1" fill="currentColor"/>';
+  }
+  wave.innerHTML = out;
+</script>
+</body>
+</html>
