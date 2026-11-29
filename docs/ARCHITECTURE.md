@@ -132,7 +132,7 @@ The voice card and the register adapt to their own width (container queries): th
 
 ## Testing
 
-`npm test` runs 20 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, and complete conversations including the "which Sharma?" question and the end-of-night cash count.
+`npm test` runs 24 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, and complete conversations including the "which Sharma?" question and the end-of-night cash count.
 
 ## Limits and next steps
 

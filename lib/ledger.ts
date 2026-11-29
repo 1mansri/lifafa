@@ -179,6 +179,29 @@ export function updateGift(l: Ledger, id: string, patch: Partial<Gift>): Ledger 
   return { ...l, gifts: l.gifts.map((g) => (g.id === id ? { ...g, ...patch } : g)) };
 }
 
+/**
+ * Point a gift at the family that fits `giver`: another family already on record,
+ * the same family renamed (when this was its only gift), or a new family.
+ */
+export function regiftTo(l: Ledger, giftId: string, giver: GiverRef): { ledger: Ledger; familyId: string } {
+  const gift = l.gifts.find((g) => g.id === giftId);
+  if (!gift) return { ledger: l, familyId: "" };
+  const old = familyOf(l, gift.familyId);
+  const others = l.families.filter((f) => f.id !== gift.familyId);
+  const found = matchFamilies(others, giver)[0]?.family;
+  const onlyThisGift = l.gifts.filter((g) => g.familyId === gift.familyId).length === 1;
+  if (found) {
+    let ledger = updateGift(l, gift.id, { familyId: found.id });
+    if (onlyThisGift) ledger = { ...ledger, families: ledger.families.filter((f) => f.id !== gift.familyId) };
+    return { ledger, familyId: found.id };
+  }
+  if (onlyThisGift && old) {
+    return { ledger: upsertFamily(l, { ...makeFamily(giver, old.side), id: old.id }), familyId: old.id };
+  }
+  const fresh = makeFamily(giver, old?.side);
+  return { ledger: updateGift(upsertFamily(l, fresh), gift.id, { familyId: fresh.id }), familyId: fresh.id };
+}
+
 export function removeGift(l: Ledger, id: string): Ledger {
   const gift = l.gifts.find((g) => g.id === id);
   let next: Ledger = { ...l, gifts: l.gifts.filter((g) => g.id !== id) };

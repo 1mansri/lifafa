@@ -2,6 +2,7 @@
 
 // The turn: what was heard, each phrase tagged with the slip field it filled,
 // then the answer: a filled slip, a question with choices, or a short card.
+// Every word on screen comes from i18n.ts, in the desk's language.
 
 import { useEffect, useRef, type ReactNode } from "react";
 import {
@@ -26,20 +27,21 @@ import {
 import type { Pending } from "@/lib/desk";
 import { eventOf, familyOf, historyOf, totals } from "@/lib/ledger";
 import { formatRupees } from "@/lib/numbers";
-import type { Family, Gift as GiftT, Intent, Ledger } from "@/lib/types";
+import type { Family, Gift as GiftT, GiverRef, Intent, Ledger } from "@/lib/types";
+import { modeText, useT, useUi, type Strings } from "./i18n";
 import type { DeskController, LogLine } from "./useDeskController";
 import {
   cap,
   familyFor,
+  firstSentence,
   giftsByIds,
   hasHindi,
   heardWithRoles,
   lastTimeGift,
-  modeLabel,
   monthYear,
   questionOf,
-  sentencesOf,
   timeOf,
+  verdictEn,
   verdictOf,
   whereField,
   whoLabel,
@@ -52,8 +54,8 @@ export const cx = (...c: (string | false | undefined | null)[]) => c.filter(Bool
 
 type Tone = "ok" | "ask" | "info" | "warn";
 type FieldRole = Exclude<Role, null>;
+type OnEdit = (giftId: string) => void;
 
-const TAG: Record<FieldRole, string> = { naam: "Naam", jagah: "Jagah", rakam: "Rakam", tareeka: "Tareeka" };
 const ORDINALS = ["pehle wale", "doosre wale", "teesre wale", "chauthe wale"];
 
 /** After tapping an answer, keep keyboard focus in the turn rather than losing it to the page. */
@@ -63,6 +65,14 @@ function answer(c: DeskController, say: string) {
 }
 
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function tagOf(t: Strings, role: FieldRole): string {
+  return role === "naam" ? t.naam : role === "jagah" ? t.jagah : role === "rakam" ? t.rakam : t.tareeka;
+}
+
+function whereLabel(t: Strings, f: Family | GiverRef | undefined): string {
+  return whereField(f).label === "Group" ? t.group : t.jagah;
+}
 
 export function ModeIcon({ mode, size = 16 }: { mode: GiftT["mode"]; size?: number }) {
   if (mode === "upi") return <Smartphone size={size} aria-hidden="true" />;
@@ -94,6 +104,7 @@ function groupedWords(line: LogLine): HeardToken[] {
 }
 
 function heardRoles(line: LogLine): Set<FieldRole> {
+  if (line.source === "edit") return new Set();
   return new Set(groupedWords(line).flatMap((g) => (g.role ? [g.role] : [])));
 }
 
@@ -103,31 +114,39 @@ function missingField(p: Pending | undefined): FieldRole | null {
   return p.kind === "choose" ? "jagah" : p.kind === "amount" ? "rakam" : "naam";
 }
 
-const EXAMPLE: HeardToken[] = [
-  { text: "शर्मा जी", role: "naam" },
-  { text: "कानपुर वाले", role: "jagah" },
-  { text: "ग्यारह सौ एक", role: "rakam" },
-];
+const EXAMPLE: Record<"hi" | "en", HeardToken[]> = {
+  hi: [
+    { text: "शर्मा जी", role: "naam" },
+    { text: "कानपुर वाले", role: "jagah" },
+    { text: "ग्यारह सौ एक", role: "rakam" },
+  ],
+  en: [
+    { text: "Sharma ji", role: "naam" },
+    { text: "Kanpur wale", role: "jagah" },
+    { text: "gyarah sau ek", role: "rakam" },
+  ],
+};
 
 type Tok = HeardToken & { gap?: boolean };
 
 function Tokens({ toks, animate }: { toks: Tok[]; animate?: boolean }) {
+  const t = useT();
   return (
     <>
-      {toks.map((t, i) =>
-        t.gap && t.role ? (
+      {toks.map((tok, i) =>
+        tok.gap && tok.role ? (
           <span key={i} className={cx(s.tok, s.gap)}>
             <span className={s.w} aria-hidden="true" />
             <span className={s.t} lang="en">
-              {TAG[t.role]}?
+              {tagOf(t, tok.role)}?
             </span>
           </span>
         ) : (
-          <span key={i} className={cx(s.tok, !t.role && s.plain)} style={animate ? { ["--i" as string]: i } : undefined}>
-            <span className={s.w}>{t.text}</span>
-            {t.role && (
+          <span key={i} className={cx(s.tok, !tok.role && s.plain)} style={animate ? { ["--i" as string]: i } : undefined}>
+            <span className={s.w}>{tok.text}</span>
+            {tok.role && (
               <span className={s.t} lang="en">
-                {TAG[t.role]}
+                {tagOf(t, tok.role)}
               </span>
             )}
           </span>
@@ -138,6 +157,8 @@ function Tokens({ toks, animate }: { toks: Tok[]; animate?: boolean }) {
 }
 
 export function HeardLine({ c }: { c: DeskController }) {
+  const t = useT();
+  const ui = useUi();
   const line = c.latest;
 
   if (c.mic === "listening" || c.mic === "processing") {
@@ -146,7 +167,7 @@ export function HeardLine({ c }: { c: DeskController }) {
       <div className={s.heardBlock}>
         <p className={cx(s.heardLabel, s.ix, s.live)}>
           <Ear size={14} aria-hidden="true" />
-          <span>{c.mic === "processing" ? "Likh raha hoon" : "Sun raha hoon"}</span>
+          <span>{c.mic === "processing" ? t.micProcessing : t.micListening}</span>
         </p>
         <p className={cx(s.heard, s.interim)} lang={hasHindi(text) ? "hi" : undefined}>
           <span className={s.w}>{text || "…"}</span>
@@ -161,10 +182,26 @@ export function HeardLine({ c }: { c: DeskController }) {
       <div className={s.heardBlock}>
         <p className={cx(s.heardLabel, s.ix)}>
           <Ear size={14} aria-hidden="true" />
-          <span>Aise boliye</span>
+          <span>{t.sayLike}</span>
         </p>
-        <p className={cx(s.heard, s.example)} lang="hi">
-          <Tokens toks={EXAMPLE} />
+        <p className={cx(s.heard, s.example)} lang={ui === "hi" ? "hi" : undefined}>
+          <Tokens toks={EXAMPLE[ui]} />
+        </p>
+      </div>
+    );
+  }
+
+  if (line.source === "edit") {
+    return (
+      <div className={s.heardBlock}>
+        <p className={cx(s.heardLabel, s.ix)}>
+          <Pencil size={14} aria-hidden="true" />
+          <span>{t.byHand}</span>
+        </p>
+        <p className={cx(s.heard, s.heardLong)} lang={hasHindi(line.heard) ? "hi" : undefined}>
+          <span className={cx(s.tok, s.plain)}>
+            <span className={s.w}>{line.heard}</span>
+          </span>
         </p>
       </div>
     );
@@ -172,14 +209,14 @@ export function HeardLine({ c }: { c: DeskController }) {
 
   const toks: Tok[] = groupedWords(line);
   const asking = line.reply.tone === "ask" ? missingField(c.pending) : null;
-  if (asking && !toks.some((t) => t.role === asking)) {
+  if (asking && !toks.some((x) => x.role === asking)) {
     const gap: Tok = { text: "", role: asking, gap: true };
     if (asking === "naam") toks.unshift(gap);
     else if (asking === "rakam") toks.push(gap);
     else {
       let at = -1;
-      toks.forEach((t, i) => {
-        if (t.role === "naam") at = i;
+      toks.forEach((x, i) => {
+        if (x.role === "naam") at = i;
       });
       toks.splice(at + 1, 0, gap);
     }
@@ -189,7 +226,7 @@ export function HeardLine({ c }: { c: DeskController }) {
     <div className={s.heardBlock}>
       <p className={cx(s.heardLabel, s.ix)}>
         <Ear size={14} aria-hidden="true" />
-        <span>Suna</span>
+        <span>{t.heard}</span>
       </p>
       <p
         key={line.id}
@@ -214,14 +251,34 @@ function Chip({ tone, icon, children }: { tone: Tone | "rani"; icon?: ReactNode;
   );
 }
 
-function Reply({ c, line, text }: { c: DeskController; line: LogLine; text: string }) {
+/** The reply in the desk's language: the short verdict, the first sentence, or all of it. */
+function replyText(line: LogLine, ui: "hi" | "en", mode: "verdict" | "first" | "full"): string {
+  const r = line.reply;
+  if (ui === "en") return mode === "verdict" ? verdictEn(r.text) : mode === "first" ? firstSentence(r.text, "en") : r.text;
+  return mode === "verdict" ? verdictOf(r.say) : mode === "first" ? firstSentence(r.say, "hi") : r.say;
+}
+
+function Reply({ c, line, mode }: { c: DeskController; line: LogLine; mode: "verdict" | "first" | "full" }) {
+  const t = useT();
+  const ui = useUi();
   return (
     <div className={s.reply}>
-      <button className={s.replyBtn} onClick={() => c.replay(line.reply)} aria-label="Phir se suniye" title="Phir se suniye">
+      <button className={s.replyBtn} onClick={() => c.replay(line.reply)} aria-label={t.replay} title={t.replay}>
         <Volume2 size={18} aria-hidden="true" />
       </button>
-      <p lang="hi">{text}</p>
+      <p lang={ui === "hi" ? "hi" : "en"}>{replyText(line, ui, mode)}</p>
     </div>
+  );
+}
+
+function EditButton({ id, onEdit }: { id?: string; onEdit?: OnEdit }) {
+  const t = useT();
+  if (!id || !onEdit) return null;
+  return (
+    <button className={s.slipEdit} onClick={() => onEdit(id)}>
+      <Pencil size={14} aria-hidden="true" />
+      <span>{t.edit}</span>
+    </button>
   );
 }
 
@@ -245,14 +302,15 @@ function Cell({ label, f, className }: { label: string; f: F; className?: string
 }
 
 function Fields({ naam, jagah, tareeka, rakam, draft, two }: { naam: F; jagah: F; tareeka: F; rakam: R; draft?: boolean; two?: boolean }) {
+  const t = useT();
   return (
     <dl className={cx(s.fields, draft && s.draft, two && s.fieldsTwo)}>
-      <Cell label="Naam" f={naam} />
-      <Cell label={jagah.label ?? "Jagah"} f={jagah} />
-      {!two && <Cell label="Tareeka" f={tareeka} />}
+      <Cell label={t.naam} f={naam} />
+      <Cell label={jagah.label ?? t.jagah} f={jagah} />
+      {!two && <Cell label={t.tareeka} f={tareeka} />}
       {!two && (
         <div className={s.amt}>
-          <dt className={cx(rakam.tagged && s.tagged, rakam.missing && s.need)}>Rakam</dt>
+          <dt className={cx(rakam.tagged && s.tagged, rakam.missing && s.need)}>{t.rakam}</dt>
           {rakam.struck !== undefined && (
             <dd className={s.struck}>
               <s className="num">{formatRupees(rakam.struck)}</s>
@@ -274,13 +332,12 @@ function Fields({ naam, jagah, tareeka, rakam, draft, two }: { naam: F; jagah: F
   );
 }
 
-function giftFields(l: Ledger, g: GiftT, tagged: Set<FieldRole>) {
+function giftFields(t: Strings, l: Ledger, g: GiftT, tagged: Set<FieldRole>) {
   const f = familyOf(l, g.familyId);
-  const where = whereField(f);
   return {
     naam: { value: whoLabel(f), tagged: tagged.has("naam") } as F,
-    jagah: { value: where.value, label: where.label, tagged: tagged.has("jagah") } as F,
-    tareeka: { value: modeLabel(g.mode), tagged: tagged.has("tareeka") } as F,
+    jagah: { value: whereField(f).value, label: whereLabel(t, f), tagged: tagged.has("jagah") } as F,
+    tareeka: { value: modeText(t, g.mode), tagged: tagged.has("tareeka") } as F,
     rakam: { value: g.amount || undefined, item: g.item, tagged: tagged.has("rakam") } as R,
   };
 }
@@ -295,13 +352,19 @@ function Slip({ head, children, foot, ghost, undone }: { head?: ReactNode; child
   );
 }
 
-function SlipTime({ at }: { at?: number }) {
-  return at ? <span className={cx(s.slipTime, "num")}>{timeOf(at)}</span> : null;
+function SlipMeta({ at, id, onEdit }: { at?: number; id?: string; onEdit?: OnEdit }) {
+  return (
+    <span className={s.slipMeta}>
+      {at ? <span className={cx(s.slipTime, "num")}>{timeOf(at)}</span> : null}
+      <EditButton id={id} onEdit={onEdit} />
+    </span>
+  );
 }
 
 function Timeline({ l, family }: { l: Ledger; family: Family }) {
+  const t = useT();
   const hist = historyOf(l, family.id);
-  if (!hist.length) return <p className={s.muted}>Abhi koi entry nahi</p>;
+  if (!hist.length) return <p className={s.muted}>{t.noEntries}</p>;
   return (
     <ol className={s.timeline}>
       {hist.map((g) => {
@@ -310,7 +373,7 @@ function Timeline({ l, family }: { l: Ledger; family: Family }) {
           <li key={g.id} className={ev?.current ? s.tlNow : undefined}>
             <span className={s.tlDot} aria-hidden="true" />
             <span className={s.tlEvent}>{ev?.title}</span>
-            <span className={s.tlWhen}>{ev?.current ? "Aaj" : ev ? monthYear(ev.date) : ""}</span>
+            <span className={s.tlWhen}>{ev?.current ? t.today : ev ? monthYear(ev.date) : ""}</span>
             <span className={cx(s.tlAmt, "num")}>
               {g.amount ? formatRupees(g.amount) : cap(g.item)}
               {g.amount && g.item ? <span className={s.plusItem}>+ {cap(g.item)}</span> : null}
@@ -324,6 +387,7 @@ function Timeline({ l, family }: { l: Ledger; family: Family }) {
 }
 
 function LastTime({ l, familyId }: { l: Ledger; familyId: string }) {
+  const t = useT();
   const prev = lastTimeGift(l, familyId);
   if (!prev) return null;
   const ev = eventOf(l, prev.eventId);
@@ -334,7 +398,7 @@ function LastTime({ l, familyId }: { l: Ledger; familyId: string }) {
         <History size={18} aria-hidden="true" />
       </span>
       <span className={s.histText}>
-        <span className={s.hK}>Pichhli baar</span>
+        <span className={s.hK}>{t.lastTime}</span>
         <span className={s.hV}>
           <b className="num">{prev.amount ? formatRupees(prev.amount) : cap(prev.item)}</b>
           <span>
@@ -360,6 +424,7 @@ function LastTime({ l, familyId }: { l: Ledger; familyId: string }) {
 }
 
 function CompactGifts({ l, gifts }: { l: Ledger; gifts: GiftT[] }) {
+  const t = useT();
   return (
     <ul className={s.compact}>
       {gifts.map((g) => {
@@ -371,7 +436,7 @@ function CompactGifts({ l, gifts }: { l: Ledger; gifts: GiftT[] }) {
             </span>
             <span className={s.cmpWho}>
               <b>{whoLabel(f)}</b>
-              <small>{whereField(f).value || modeLabel(g.mode)}</small>
+              <small>{whereField(f).value || modeText(t, g.mode)}</small>
             </span>
             <span className={cx(s.cmpAmt, "num")}>{g.amount ? formatRupees(g.amount) : cap(g.item)}</span>
           </li>
@@ -381,28 +446,38 @@ function CompactGifts({ l, gifts }: { l: Ledger; gifts: GiftT[] }) {
   );
 }
 
-const GHOST = (
-  <Slip ghost head={<Chip tone="info">Udaharan</Chip>}>
-    <Fields naam={{ value: "शर्मा जी" }} jagah={{ value: "कानपुर" }} tareeka={{ value: "Cash" }} rakam={{ value: 1101 }} />
-  </Slip>
-);
+function Ghost() {
+  const t = useT();
+  const ui = useUi();
+  return (
+    <Slip ghost head={<Chip tone="info">{t.example}</Chip>}>
+      <Fields
+        naam={{ value: ui === "hi" ? "शर्मा जी" : "Sharma ji" }}
+        jagah={{ value: ui === "hi" ? "कानपुर" : "Kanpur" }}
+        tareeka={{ value: t.modeCash }}
+        rakam={{ value: 1101 }}
+      />
+    </Slip>
+  );
+}
 
 // ---------------------------------------------------------------- the question
 
 function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pending: Pending }) {
+  const t = useT();
+  const ui = useUi();
   const l = c.ledger;
   const d = pending.draft;
   const choose = pending.kind === "choose";
   const lookup = choose && pending.purpose === "lookup";
   const cands = choose ? (pending.candidates.map((id) => familyOf(l, id)).filter(Boolean) as Family[]) : [];
-  const where = whereField(d.giver);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   }, []);
 
-  const q = choose ? questionOf(line.reply.say) : line.reply.say;
-  const sub = choose ? `${cands.map(placeOf).join(" ya ")}?` : line.reply.text;
+  const q = choose ? (ui === "hi" ? questionOf(line.reply.say) : t.families(cands.length)) : ui === "hi" ? line.reply.say : line.reply.text;
+  const sub = choose ? `${cands.map(placeOf).join(` ${t.or} `)}?` : ui === "hi" ? line.reply.text : "";
   const hint = choose ? placeOf(cands[0]) : pending.kind === "amount" ? "2100" : "Sharma ji";
   const animate = line.source !== "typed";
 
@@ -413,10 +488,10 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
           <MessageCircleQuestion size={20} aria-hidden="true" />
         </span>
         <div>
-          <p className={s.q} lang="hi">
+          <p className={s.q} lang={ui === "hi" ? "hi" : "en"}>
             {q}
           </p>
-          <p className={s.qSub}>{sub}</p>
+          {sub && <p className={s.qSub}>{sub}</p>}
         </div>
       </div>
       <div className={s.askBody}>
@@ -424,12 +499,12 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
           draft
           two={lookup}
           naam={{ value: whoLabel(d.giver), missing: pending.kind === "giver" }}
-          jagah={{ label: where.label, value: where.value, missing: choose }}
-          tareeka={{ value: modeLabel(d.mode) }}
+          jagah={{ label: whereLabel(t, d.giver), value: whereField(d.giver).value, missing: choose }}
+          tareeka={{ value: modeText(t, d.mode) }}
           rakam={{ value: d.amount, item: d.item, missing: pending.kind === "amount" }}
         />
         {choose && (
-          <div className={s.choices} role="group" aria-label={`Kaun se ${whoLabel(cands[0])}?`} data-animate={animate || undefined}>
+          <div className={s.choices} role="group" aria-label={`${t.whichOne} ${whoLabel(cands[0])}?`} data-animate={animate || undefined}>
             {cands.map((f, i) => {
               const prev = lastTimeGift(l, f.id);
               const ev = prev ? eventOf(l, prev.eventId) : undefined;
@@ -440,8 +515,8 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
                     {prev && <span className={cx(s.cAmt, "num")}>{prev.amount ? formatRupees(prev.amount) : cap(prev.item)}</span>}
                   </span>
                   <span className={s.cRow}>
-                    <span className={s.cWhen}>{ev ? `${ev.title}, ${monthYear(ev.date)}` : "Pehli baar"}</span>
-                    {prev && <span className={s.cK}>Pichhli baar</span>}
+                    <span className={s.cWhen}>{ev ? `${ev.title}, ${monthYear(ev.date)}` : t.firstTime}</span>
+                    {prev && <span className={s.cK}>{t.lastTime}</span>}
                   </span>
                 </button>
               );
@@ -449,7 +524,7 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
           </div>
         )}
         {pending.kind === "amount" && (
-          <div className={cx(s.choices, s.quick)} role="group" aria-label="Rakam chuniye" data-animate={animate || undefined}>
+          <div className={cx(s.choices, s.quick)} role="group" aria-label={t.rakam} data-animate={animate || undefined}>
             {[501, 1100, 2100, 5100].map((v, i) => (
               <button key={v} className={s.choice} onClick={() => answer(c, String(v))} style={{ ["--i" as string]: i }}>
                 <span className={cx(s.cAmt, "num")}>{formatRupees(v)}</span>
@@ -462,17 +537,17 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
             {choose && !lookup && (
               <button className={s.btnLine} onClick={() => answer(c, "naye wale")}>
                 <Plus size={16} aria-hidden="true" />
-                <span>Naya parivar</span>
+                <span>{t.newFamily}</span>
               </button>
             )}
             <button className={s.btnText} onClick={() => answer(c, "nahi")}>
-              Chhod do
+              {t.skip}
             </button>
           </div>
           <p className={s.hint}>
             <MicIcon size={16} aria-hidden="true" />
             <span>
-              Bas boliye: <b>{hint}</b>
+              {t.justSay} <b>{hint}</b>
             </span>
           </p>
         </div>
@@ -483,16 +558,17 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
 
 // ---------------------------------------------------------------- the turn
 
-export function TurnBody({ c }: { c: DeskController }) {
+export function TurnBody({ c, onEdit }: { c: DeskController; onEdit?: OnEdit }) {
+  const t = useT();
   const l = c.ledger;
   const line = c.latest;
-  if (!line) return GHOST;
+  if (!line) return <Ghost />;
 
   const intent: Intent = line.intents[0] ?? { kind: "unknown" };
   const tone = line.reply.tone;
   const pending = c.pending;
   const tagged = heardRoles(line);
-  const first = sentencesOf(line.reply.say)[0] ?? line.reply.say;
+  const edited = line.source === "edit";
 
   // A question is waiting: the draft with its blank field, and the choices.
   if (tone === "ask" && pending) {
@@ -500,7 +576,7 @@ export function TurnBody({ c }: { c: DeskController }) {
     return (
       <>
         {written.length > 0 && (
-          <Slip head={<Chip tone="ok" icon={<Check size={16} aria-hidden="true" />}>Likh liya</Chip>}>
+          <Slip head={<Chip tone="ok" icon={<Check size={16} aria-hidden="true" />}>{t.written}</Chip>}>
             <CompactGifts l={l} gifts={written} />
           </Slip>
         )}
@@ -514,10 +590,7 @@ export function TurnBody({ c }: { c: DeskController }) {
 
   if (tone === "ok" && gifts.length > 1) {
     return (
-      <Slip
-        head={<Chip tone="ok" icon={<Check size={16} aria-hidden="true" />}>{`${gifts.length} entries likh li`}</Chip>}
-        foot={<Reply c={c} line={line} text={first} />}
-      >
+      <Slip head={<Chip tone="ok" icon={<Check size={16} aria-hidden="true" />}>{t.nWritten(gifts.length)}</Chip>} foot={<Reply c={c} line={line} mode="first" />}>
         <CompactGifts l={l} gifts={gifts} />
       </Slip>
     );
@@ -532,21 +605,21 @@ export function TurnBody({ c }: { c: DeskController }) {
           <>
             <span className={s.chips}>
               <Chip tone="ok" icon={<Check size={16} aria-hidden="true" />}>
-                Likh liya
+                {t.written}
               </Chip>
-              {isNew && <Chip tone="rani">Naya parivar</Chip>}
+              {isNew && <Chip tone="rani">{t.newFamily}</Chip>}
             </span>
-            <SlipTime at={g.at} />
+            <SlipMeta at={g.at} id={g.id} onEdit={onEdit} />
           </>
         }
         foot={
           <>
             <LastTime l={l} familyId={g.familyId} />
-            <Reply c={c} line={line} text={verdictOf(line.reply.say)} />
+            <Reply c={c} line={line} mode="verdict" />
           </>
         }
       >
-        <Fields {...giftFields(l, g, tagged)} />
+        <Fields {...giftFields(t, l, g, tagged)} />
       </Slip>
     );
   }
@@ -554,27 +627,27 @@ export function TurnBody({ c }: { c: DeskController }) {
   if (tone === "ok" && gifts.length === 1) {
     const g = gifts[0];
     const old = line.before.gifts.find((x) => x.id === g.id);
-    const f = giftFields(l, g, tagged);
+    const f = giftFields(t, l, g, tagged);
     if (old) {
       const of = familyOf(line.before, old.familyId);
       const nf = familyOf(l, g.familyId);
-      if (old.amount && old.amount !== g.amount) f.rakam.struck = old.amount;
+      if (old.amount !== g.amount && old.amount) f.rakam.struck = old.amount;
       if (whoLabel(of) !== whoLabel(nf)) f.naam.struck = whoLabel(of);
       const ow = whereField(of).value;
       if (ow && ow !== whereField(nf).value) f.jagah.struck = ow;
-      if (old.mode !== g.mode) f.tareeka.struck = modeLabel(old.mode);
+      if (old.mode !== g.mode) f.tareeka.struck = modeText(t, old.mode);
     }
     return (
       <Slip
         head={
           <>
             <Chip tone="ok" icon={<Pencil size={16} aria-hidden="true" />}>
-              Sudhaar ho gaya
+              {t.corrected}
             </Chip>
-            <SlipTime at={g.at} />
+            <SlipMeta at={g.at} id={g.id} onEdit={onEdit} />
           </>
         }
-        foot={<Reply c={c} line={line} text={first} />}
+        foot={edited ? undefined : <Reply c={c} line={line} mode="first" />}
       >
         <Fields {...f} />
       </Slip>
@@ -589,12 +662,12 @@ export function TurnBody({ c }: { c: DeskController }) {
           undone
           head={
             <Chip tone="warn" icon={<Undo2 size={16} aria-hidden="true" />}>
-              Hata diya
+              {t.removed}
             </Chip>
           }
-          foot={<Reply c={c} line={line} text={first} />}
+          foot={edited ? undefined : <Reply c={c} line={line} mode="first" />}
         >
-          <Fields {...giftFields(line.before, removed, new Set())} />
+          <Fields {...giftFields(t, line.before, removed, new Set())} />
         </Slip>
       );
     }
@@ -608,10 +681,10 @@ export function TurnBody({ c }: { c: DeskController }) {
         <Slip
           head={
             <Chip tone="info" icon={<History size={16} aria-hidden="true" />}>
-              Pichhla hisaab
+              {t.history}
             </Chip>
           }
-          foot={<Reply c={c} line={line} text={line.reply.say} />}
+          foot={<Reply c={c} line={line} mode="full" />}
         >
           <p className={s.famName}>
             {whoLabel(fam)}
@@ -623,7 +696,7 @@ export function TurnBody({ c }: { c: DeskController }) {
     }
   }
 
-  const t = totals(l);
+  const tt = totals(l);
 
   if (intent.kind === "total") {
     return (
@@ -631,26 +704,26 @@ export function TurnBody({ c }: { c: DeskController }) {
         head={
           <>
             <Chip tone="info" icon={<Wallet size={16} aria-hidden="true" />}>
-              Aaj ka kul
+              {t.totalLabel}
             </Chip>
-            <span className={s.slipTime}>{t.entries} lifafe</span>
+            <span className={s.slipTime}>{t.envelopes(tt.entries)}</span>
           </>
         }
-        foot={<Reply c={c} line={line} text={line.reply.say} />}
+        foot={<Reply c={c} line={line} mode="full" />}
       >
-        <p className={cx(s.bigFigure, "num")}>{formatRupees(t.total)}</p>
+        <p className={cx(s.bigFigure, "num")}>{formatRupees(tt.total)}</p>
         <dl className={s.miniGrid}>
           <div>
-            <dt>Cash</dt>
-            <dd className="num">{formatRupees(t.cash)}</dd>
+            <dt>{t.cash}</dt>
+            <dd className="num">{formatRupees(tt.cash)}</dd>
           </div>
           <div>
-            <dt>UPI</dt>
-            <dd className="num">{formatRupees(t.upi)}</dd>
+            <dt>{t.upi}</dt>
+            <dd className="num">{formatRupees(tt.upi)}</dd>
           </div>
           <div>
-            <dt>Saamaan</dt>
-            <dd className="num">{t.items}</dd>
+            <dt>{t.items}</dt>
+            <dd className="num">{tt.items}</dd>
           </div>
         </dl>
       </Slip>
@@ -658,64 +731,64 @@ export function TurnBody({ c }: { c: DeskController }) {
   }
 
   if (intent.kind === "count" && l.countedCash !== undefined) {
-    const diff = l.countedCash - t.cash;
+    const diff = l.countedCash - tt.cash;
     return (
       <Slip
         head={
           <Chip tone={diff === 0 ? "ok" : "warn"} icon={<Calculator size={16} aria-hidden="true" />}>
-            Raat ka hisaab
+            {t.nightCount}
           </Chip>
         }
-        foot={<Reply c={c} line={line} text={line.reply.say} />}
+        foot={<Reply c={c} line={line} mode="full" />}
       >
         <dl className={s.miniGrid}>
           <div>
-            <dt>Register cash</dt>
-            <dd className="num">{formatRupees(t.cash)}</dd>
+            <dt>{t.registerCash}</dt>
+            <dd className="num">{formatRupees(tt.cash)}</dd>
           </div>
           <div>
-            <dt>Gina</dt>
+            <dt>{t.counted}</dt>
             <dd className="num">{formatRupees(l.countedCash)}</dd>
           </div>
           <div className={diff === 0 ? s.okText : s.warnText}>
-            <dt>Nateeja</dt>
-            <dd className="num">{diff === 0 ? "Barabar" : `${formatRupees(Math.abs(diff))} ${diff > 0 ? "zyada" : "kam"}`}</dd>
+            <dt>{t.result}</dt>
+            <dd className="num">{diff === 0 ? t.match : `${formatRupees(Math.abs(diff))} ${diff > 0 ? t.more : t.less}`}</dd>
           </div>
         </dl>
       </Slip>
     );
   }
 
-  const STATUS: Partial<Record<Intent["kind"], string>> = { yes: "Theek hai", help: "Aise boliye" };
+  const STATUS: Partial<Record<Intent["kind"], string>> = { yes: t.stOk, help: t.stHelp };
   let status = STATUS[intent.kind];
   const st: Tone = tone === "warn" ? "warn" : tone === "ask" ? "ask" : "info";
   const wasLookup = line.pendingBefore?.kind === "choose" && line.pendingBefore.purpose === "lookup";
-  if (line.pendingBefore && (intent.kind === "undo" || intent.kind === "no")) status = "Chhod diya";
-  if (!status && wasLookup && tone === "warn") status = "Register mein nahi mile";
+  if (line.pendingBefore && (intent.kind === "undo" || intent.kind === "no")) status = t.stDropped;
+  if (!status && wasLookup && tone === "warn") status = t.stNotFound;
   if (!status) {
-    if (intent.kind === "lookup") status = tone === "warn" ? "Register mein nahi mile" : "Abhi koi entry nahi";
-    else if (intent.kind === "undo") status = "Hatane ke liye entry nahi";
-    else if (intent.kind === "correct") status = "Badalne ke liye entry nahi";
-    else if (intent.kind === "no") status = pending ? "Chhod diya" : tone === "ask" ? "Kya badalna hai?" : "Chhod diya";
-    else if (intent.kind === "unknown") status = "Samajh nahi aaya";
-    else status = tone === "warn" ? "Dhyan dijiye" : "Theek hai";
+    if (intent.kind === "lookup") status = tone === "warn" ? t.stNotFound : t.stNoEntry;
+    else if (intent.kind === "undo") status = t.stNothingToRemove;
+    else if (intent.kind === "correct") status = t.stNothingToChange;
+    else if (intent.kind === "no") status = pending ? t.stDropped : tone === "ask" ? t.stWhatChange : t.stDropped;
+    else if (intent.kind === "unknown") status = t.stUnknown;
+    else status = tone === "warn" ? t.stCareful : t.stOk;
   }
   const icon =
     st === "warn" ? <CircleAlert size={16} aria-hidden="true" /> : st === "ask" ? <MessageCircleQuestion size={16} aria-hidden="true" /> : <Info size={16} aria-hidden="true" />;
 
   return (
     <>
-      <Slip head={<Chip tone={st} icon={icon}>{status}</Chip>} foot={<Reply c={c} line={line} text={line.reply.say} />}>
+      <Slip head={<Chip tone={st} icon={icon}>{status}</Chip>} foot={<Reply c={c} line={line} mode="full" />}>
         {intent.kind === "no" && tone === "ask" && (
           <div className={s.askActions}>
             <button className={s.btnLine} onClick={() => answer(c, "pichli entry hatao")}>
               <Undo2 size={16} aria-hidden="true" />
-              <span>Pichhli entry hatao</span>
+              <span>{t.undoLast}</span>
             </button>
           </div>
         )}
       </Slip>
-      {intent.kind === "unknown" && GHOST}
+      {intent.kind === "unknown" && <Ghost />}
     </>
   );
 }

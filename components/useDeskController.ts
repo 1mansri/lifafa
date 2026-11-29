@@ -6,7 +6,7 @@
 // look can change freely without touching the voice loop.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { handle, type DeskState, type Pending, type Reply } from "@/lib/desk";
+import { deleteEntry, editEntry, handle, type DeskState, type EntryEdit, type Pending, type Reply, type Turn } from "@/lib/desk";
 import { familyOf, eventOf } from "@/lib/ledger";
 import { seedLedger } from "@/lib/seed";
 import { browserSpeechAvailable, listenOnce } from "@/lib/speech/browser";
@@ -15,11 +15,12 @@ import { startWisprRecording, type Recorder } from "@/lib/speech/wispr";
 import type { Intent, Ledger } from "@/lib/types";
 
 const STORAGE_KEY = "lifafa.ledger.v1";
+const LANG_KEY = "lifafa.lang";
 
 export type Engine = "wispr" | "browser";
 export type Lang = "hi-IN" | "en-IN";
 export type MicState = "idle" | "listening" | "processing";
-export type Source = "voice" | "typed" | "demo";
+export type Source = "voice" | "typed" | "demo" | "edit";
 export type LogLine = {
   heard: string;
   reply: Reply;
@@ -33,18 +34,18 @@ export type LogLine = {
 };
 
 /** The demo script: one sentence per feature, in an order that tells the story. */
-export const DEMO: { feature: string; say: string }[] = [
-  { feature: "Nayi entry", say: "Sharma ji Kanpur wale gyarah sau ek" },
-  { feature: "Do Sharma", say: "शर्मा जी 2100" },
-  { feature: "Jawab", say: "Lucknow wale" },
-  { feature: "Pichhla hisaab", say: "Bade mama ne kya diya tha?" },
-  { feature: "UPI", say: "Verma ji 2100 online" },
-  { feature: "Saamaan", say: "Gupta ji ne ek saree di" },
-  { feature: "Do ek saath", say: "Tiwari ji Jhansi wale 501, Das ji 1100" },
-  { feature: "Sudhaar", say: "nahi, 2100" },
-  { feature: "Hatao", say: "pichli entry hatao" },
-  { feature: "Kul", say: "kul kitna hua" },
-  { feature: "Cash ginti", say: "cash gina 5000" },
+export const DEMO: { feature: string; featureEn: string; say: string }[] = [
+  { feature: "Nayi entry", featureEn: "New entry", say: "Sharma ji Kanpur wale gyarah sau ek" },
+  { feature: "Do Sharma", featureEn: "Two Sharmas", say: "शर्मा जी 2100" },
+  { feature: "Jawab", featureEn: "The answer", say: "Lucknow wale" },
+  { feature: "Pichhla hisaab", featureEn: "Look up", say: "Bade mama ne kya diya tha?" },
+  { feature: "UPI", featureEn: "UPI", say: "Verma ji 2100 online" },
+  { feature: "Saamaan", featureEn: "An item", say: "Gupta ji ne ek saree di" },
+  { feature: "Do ek saath", featureEn: "Two at once", say: "Tiwari ji Jhansi wale 501, Das ji 1100" },
+  { feature: "Sudhaar", featureEn: "Correction", say: "nahi, 2100" },
+  { feature: "Hatao", featureEn: "Remove", say: "pichli entry hatao" },
+  { feature: "Kul", featureEn: "Total", say: "kul kitna hua" },
+  { feature: "Cash ginti", featureEn: "Cash count", say: "cash gina 5000" },
 ];
 
 function loadLedger(): Ledger | null {
@@ -95,6 +96,7 @@ export function useDeskController() {
   const busyRef = useRef(false);
   const deskRef = useRef(desk);
   const mutedRef = useRef(muted);
+  const langRef = useRef(lang);
 
   /** Stop the extra stream opened only for the level meter. */
   const stopLevel = useCallback(() => {
@@ -120,6 +122,24 @@ export function useDeskController() {
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
+  /** Speak a reply in the desk's language: Hindi says `say`, English says `text`. */
+  const voice = useCallback((r: Reply) => {
+    if (langRef.current === "en-IN") speak(r.text, "en");
+    else speak(r.say, "hi");
+  }, []);
+
+  /** Switch the desk's language (labels, replies, voice, and what the recogniser listens for). */
+  const chooseLang = useCallback((l: Lang) => {
+    setLang(l);
+    langRef.current = l;
+    try {
+      localStorage.setItem(LANG_KEY, l);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     const stored = loadLedger();
@@ -129,6 +149,14 @@ export function useDeskController() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDesk({ ledger: stored });
     }
+    try {
+      const savedLang = localStorage.getItem(LANG_KEY);
+      if (savedLang === "hi-IN" || savedLang === "en-IN") {
+        langRef.current = savedLang;
+        // Read after mount, like the register, so server and client render the same first frame.
+        setLang(savedLang);
+      }
+    } catch {}
     setMounted(true);
     fetch("/api/transcribe")
       .then((r) => r.json())
@@ -143,22 +171,49 @@ export function useDeskController() {
     if (mounted) saveLedger(desk.ledger);
   }, [desk.ledger, mounted]);
 
+  /** Apply one turn to the register, log it, and answer it. */
+  const apply = useCallback(
+    (turn: Turn, heard: string, source: Source) => {
+      const before = deskRef.current.ledger;
+      const pendingBefore = deskRef.current.pending;
+      deskRef.current = turn.state;
+      setDesk(turn.state);
+      setLog((old) =>
+        [{ heard, reply: turn.reply, intents: turn.intents, id: Date.now() + Math.random(), before, pendingBefore, source }, ...old].slice(0, 8),
+      );
+      setError("");
+      // A change made by hand is shown, not spoken: the person is already looking at it.
+      if (!mutedRef.current && source !== "edit") voice(turn.reply);
+    },
+    [voice],
+  );
+
   /** Run one utterance (spoken, typed, or a sample) through the desk. */
-  const run = useCallback((text: string, source: Source = "typed") => {
-    const heard = text.trim();
-    if (!heard) return;
-    const before = deskRef.current.ledger;
-    const pendingBefore = deskRef.current.pending;
-    const turn = handle(deskRef.current, heard);
-    deskRef.current = turn.state;
-    setDesk(turn.state);
-    setInterim(heard);
-    setLog((old) =>
-      [{ heard, reply: turn.reply, intents: turn.intents, id: Date.now() + Math.random(), before, pendingBefore, source }, ...old].slice(0, 8),
-    );
-    setError("");
-    if (!mutedRef.current) speak(turn.reply.say);
-  }, []);
+  const run = useCallback(
+    (text: string, source: Source = "typed") => {
+      const heard = text.trim();
+      if (!heard) return;
+      setInterim(heard);
+      apply(handle(deskRef.current, heard), heard, source);
+    },
+    [apply],
+  );
+
+  /** Change any entry by hand (who, how much, how). */
+  const edit = useCallback(
+    (id: string, e: EntryEdit) => apply(editEntry(deskRef.current, id, e), [e.name, e.place].filter(Boolean).join(", "), "edit"),
+    [apply],
+  );
+
+  /** Remove any entry by hand. */
+  const remove = useCallback(
+    (id: string) => {
+      const g = deskRef.current.ledger.gifts.find((x) => x.id === id);
+      const f = g ? familyOf(deskRef.current.ledger, g.familyId) : undefined;
+      apply(deleteEntry(deskRef.current, id), f?.display ?? "", "edit");
+    },
+    [apply],
+  );
 
   const dictionary = useMemo(() => {
     const words = new Set<string>();
@@ -201,6 +256,12 @@ export function useDeskController() {
     }
     if (mic === "processing") return;
 
+    // Browsers allow the microphone only on https or localhost: say so plainly.
+    if (!window.isSecureContext) {
+      setError("insecure");
+      return;
+    }
+
     if (engine === "wispr") {
       busyRef.current = true;
       try {
@@ -225,18 +286,21 @@ export function useDeskController() {
     setInterim("");
     setMic("listening");
     // A level meter for the browser path: a separate, read-only mic stream,
-    // dropped at once if the listening session has already ended.
-    navigator.mediaDevices
-      ?.getUserMedia({ audio: true })
-      .then((st) => {
-        if (session !== sessionRef.current) {
-          st.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        levelRef.current = st;
-        setStream(st);
-      })
-      .catch(() => {});
+    // dropped at once if the listening session has already ended. Not on phones:
+    // there the recogniser needs the microphone to itself.
+    if (!matchMedia("(pointer: coarse)").matches) {
+      navigator.mediaDevices
+        ?.getUserMedia({ audio: true })
+        .then((st) => {
+          if (session !== sessionRef.current) {
+            st.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          levelRef.current = st;
+          setStream(st);
+        })
+        .catch(() => {});
+    }
     const stop = listenOnce(lang, {
       onInterim: setInterim,
       onFinal: (t) => run(t, "voice"),
@@ -283,7 +347,8 @@ export function useDeskController() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }, []);
 
-  const noMic = mounted && engine === "browser" && !browserSpeechAvailable();
+  const insecure = mounted && !window.isSecureContext;
+  const noMic = mounted && (insecure || (engine === "browser" && !browserSpeechAvailable()));
 
   return {
     desk,
@@ -291,7 +356,7 @@ export function useDeskController() {
     pending: desk.pending,
     mounted,
     lang,
-    setLang,
+    setLang: chooseLang,
     wispr,
     engine,
     setEngine,
@@ -304,14 +369,17 @@ export function useDeskController() {
     setMuted,
     stream,
     noMic,
+    insecure,
     run,
+    edit,
+    remove,
     runDemo,
     demoIndex,
     setDemoIndex,
     toggleMic,
     reset,
     download,
-    replay: (r: Reply) => speak(r.say),
+    replay: voice,
   };
 }
 

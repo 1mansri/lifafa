@@ -79,6 +79,28 @@ export function verdictOf(say: string): string {
   return [parts[0], ...parts.slice(1).filter((p) => p.startsWith("पिछली बार"))].join(" ");
 }
 
+/** An English reply split into sentences. */
+function sentencesEn(text: string): string[] {
+  return text.split(/(?<=[.?!])\s+/).filter(Boolean);
+}
+
+/** The first sentence of a reply, in either language. */
+export function firstSentence(text: string, lang: "hi" | "en"): string {
+  return (lang === "hi" ? sentencesOf(text) : sentencesEn(text))[0] ?? text;
+}
+
+/**
+ * English verdict, the counterpart of verdictOf:
+ * "Written: Sharma ji, Kanpur wale, ₹1,101 cash. Last time, at Rohit ki shaadi: ₹2,100 cash."
+ * → "Written. Last time, at Rohit ki shaadi: ₹2,100 cash."
+ */
+export function verdictEn(text: string): string {
+  const parts = sentencesEn(text);
+  if (!parts.length) return text;
+  const head = parts[0].includes(":") ? `${parts[0].split(":")[0]}.` : parts[0];
+  return [head, ...parts.slice(1).filter((p) => p.startsWith("Last time"))].join(" ");
+}
+
 /** A question without the list of options the buttons already show: "दो परिवार मिले। कौन से?" */
 export function questionOf(say: string): string {
   const parts = sentencesOf(say);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Banknote,
   Calculator,
   Check,
   ChevronDown,
@@ -9,30 +10,32 @@ import {
   ChevronRight,
   CircleAlert,
   Download,
+  Gift,
   Keyboard,
   Mic as MicIcon,
   MicOff,
   PenLine,
+  Pencil,
   Play,
   RotateCcw,
+  Smartphone,
   Square,
+  Trash2,
   Users,
   Volume2,
   VolumeX,
-  Banknote,
-  Smartphone,
-  Gift,
 } from "lucide-react";
 import { currentEvent, eventOf, familyOf, giftsToday, totals } from "@/lib/ledger";
 import { formatRupees } from "@/lib/numbers";
 import { canSpeak } from "@/lib/speech/speak";
-import type { Ledger } from "@/lib/types";
+import type { Gift as GiftT, Ledger, Mode } from "@/lib/types";
+import { LangContext, modeText, useT, useUi, type Strings, type UiLang } from "./i18n";
 import { LifafaMark } from "./Icons";
 import Story from "./Story";
 import { cx, HeardLine, ModeIcon, TurnBody } from "./Turn";
 import { useAudioLevel } from "./useAudioLevel";
 import { DEMO, useDeskController, type DeskController } from "./useDeskController";
-import { cap, dayMonth, lastTimeGift, modeLabel, timeOf, whereField, whoLabel } from "./view";
+import { cap, dayMonth, lastTimeGift, timeOf, whereField, whoLabel } from "./view";
 import s from "./desk.module.css";
 
 const hasHi = (t: string) => /[ऀ-ॿ]/.test(t);
@@ -40,8 +43,9 @@ const hasHi = (t: string) => /[ऀ-ॿ]/.test(t);
 // ---------------------------------------------------------------- header controls
 
 function LangToggle({ c }: { c: DeskController }) {
+  const t = useT();
   return (
-    <div className={s.seg} role="group" aria-label="Bolne ki bhasha">
+    <div className={s.seg} role="group" aria-label={t.language}>
       <button aria-pressed={c.lang === "hi-IN"} onClick={() => c.setLang("hi-IN")} disabled={c.mic !== "idle"}>
         <span lang="hi">हिंदी</span>
       </button>
@@ -53,13 +57,14 @@ function LangToggle({ c }: { c: DeskController }) {
 }
 
 function SoundToggle({ c }: { c: DeskController }) {
+  const t = useT();
   return (
     <button
       className={s.iconBtn}
       onClick={() => c.setMuted(!c.muted)}
       aria-pressed={!c.muted}
-      aria-label="Jawab bolkar sunao"
-      title={c.muted ? "Jawab bolkar sunao: band" : "Jawab bolkar sunao: chalu"}
+      aria-label={t.sound}
+      title={`${t.sound}: ${c.muted ? t.soundOff : t.soundOn}`}
     >
       {c.muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
     </button>
@@ -67,6 +72,7 @@ function SoundToggle({ c }: { c: DeskController }) {
 }
 
 function EngineStatus({ c }: { c: DeskController }) {
+  const t = useT();
   if (c.wispr) {
     return (
       <div className={cx(s.seg, s.segSm)} role="group" aria-label="Speech engine">
@@ -83,31 +89,32 @@ function EngineStatus({ c }: { c: DeskController }) {
     <p className={s.engine}>
       <span className={cx(s.ix, s.engineName)}>
         <span className={c.wispr === null ? s.dotHollow : s.dot} aria-hidden="true" />
-        <span>{c.wispr === null ? "Speech check ho raha hai" : "Browser speech"}</span>
+        <span>{c.wispr === null ? t.engineChecking : t.engineBrowser}</span>
       </span>
-      {c.wispr === false && <span className={s.engineNote}>Wispr key not set</span>}
+      {c.wispr === false && <span className={s.engineNote}>{t.wisprNotSet}</span>}
     </p>
   );
 }
 
 // ---------------------------------------------------------------- mic
 
-function stateOf(c: DeskController, asking: boolean): { text: string; err?: boolean } {
-  if (c.error) return { text: friendlyError(c.error), err: true };
-  if (c.noMic) return { text: "Is browser mein mic nahi" };
-  if (c.mic === "listening") return { text: c.engine === "wispr" ? "Boliye, phir dabaiye" : "Sun raha hoon" };
-  if (c.mic === "processing") return { text: "Likh raha hoon" };
-  if (asking) return { text: "Jawab boliye" };
-  return { text: "Dabaiye aur boliye" };
+function stateOf(c: DeskController, asking: boolean, t: Strings): { text: string; err?: boolean; hint?: string } {
+  if (c.insecure || c.error === "insecure") return { text: t.micInsecure, err: true, hint: t.micInsecureHint };
+  if (c.error) return { text: friendlyError(c.error, t), err: true };
+  if (c.noMic) return { text: t.micNone, hint: t.micNoneHint };
+  if (c.mic === "listening") return { text: c.engine === "wispr" ? t.micWispr : t.micListening };
+  if (c.mic === "processing") return { text: t.micProcessing };
+  if (asking) return { text: t.micAnswer };
+  return { text: t.micIdle };
 }
 
-function friendlyError(e: string): string {
-  if (/permission|refused/i.test(e)) return "Mic ki permission dijiye";
-  if (/blocked|service/i.test(e)) return "Is browser ne speech rok di";
-  if (/wispr/i.test(e)) return "Wispr nahi chala, browser speech par";
-  if (/sunai|no-speech/i.test(e)) return "Kuch sunai nahi diya";
-  if (/internet|network/i.test(e)) return "Speech ke liye internet chahiye";
-  if (/not available|no microphone/i.test(e)) return "Mic nahi mila";
+function friendlyError(e: string, t: Strings): string {
+  if (/permission|refused/i.test(e)) return t.errPermission;
+  if (/blocked|service/i.test(e)) return t.errBlocked;
+  if (/wispr/i.test(e)) return t.errWispr;
+  if (/sunai|no-speech/i.test(e)) return t.errNoSpeech;
+  if (/internet|network/i.test(e)) return t.errNetwork;
+  if (/not available|no microphone/i.test(e)) return t.errNoMic;
   return e.length > 40 ? e.slice(0, 40) + "…" : e;
 }
 
@@ -132,10 +139,11 @@ function MicGlyph({ c, size }: { c: DeskController; size: number }) {
 }
 
 function BigMic({ c, asking }: { c: DeskController; asking: boolean }) {
+  const t = useT();
   const ringRef = useLevelRing(c);
   const listening = c.mic === "listening";
   const processing = c.mic === "processing";
-  const state = stateOf(c, asking);
+  const state = stateOf(c, asking, t);
   return (
     <div className={s.micWrap}>
       <div className={cx(s.micBox, asking && s.micAsking)}>
@@ -147,7 +155,7 @@ function BigMic({ c, asking }: { c: DeskController; asking: boolean }) {
           onClick={c.toggleMic}
           aria-disabled={c.noMic || processing || undefined}
           aria-busy={processing || undefined}
-          aria-label={listening ? "Sunna band karein" : "Boliye"}
+          aria-label={listening ? t.micStop : t.micStart}
         >
           <MicGlyph c={c} size={44} />
         </button>
@@ -156,11 +164,11 @@ function BigMic({ c, asking }: { c: DeskController; asking: boolean }) {
         {state.err && <CircleAlert size={16} aria-hidden="true" />}
         <span>{state.text}</span>
       </p>
-      {c.noMic ? (
-        <p className={s.micHint}>Chrome ya Edge, https ya localhost par</p>
+      {state.hint ? (
+        <p className={s.micHint}>{state.hint}</p>
       ) : (
         <p className={s.micHint}>
-          ya <kbd>Space</kbd>
+          {t.micOr} <kbd>Space</kbd>
         </p>
       )}
     </div>
@@ -168,24 +176,28 @@ function BigMic({ c, asking }: { c: DeskController; asking: boolean }) {
 }
 
 function DockMic({ c, asking }: { c: DeskController; asking: boolean }) {
+  const t = useT();
   const ringRef = useLevelRing(c);
   const listening = c.mic === "listening";
   const processing = c.mic === "processing";
-  const state = stateOf(c, asking);
+  const state = stateOf(c, asking, t);
   return (
     <button
       className={cx(s.dockMic, listening && s.micOn, asking && s.micAsking, state.err && s.dockErr)}
       onClick={c.toggleMic}
       aria-disabled={c.noMic || processing || undefined}
       aria-busy={processing || undefined}
-      aria-label={listening ? "Sunna band karein" : `Boliye: ${state.text}`}
+      aria-label={listening ? t.micStop : `${t.micStart}: ${state.text}`}
     >
       <span className={s.dm}>
         {listening && <span ref={ringRef} className={s.dmRing} aria-hidden="true" />}
         {processing && <span className={s.micArc} aria-hidden="true" />}
         <MicGlyph c={c} size={24} />
       </span>
-      <span className={s.dockText}>{state.text}</span>
+      <span className={s.dockText}>
+        <span>{state.text}</span>
+        {state.hint && <small>{state.hint}</small>}
+      </span>
     </button>
   );
 }
@@ -193,6 +205,7 @@ function DockMic({ c, asking }: { c: DeskController; asking: boolean }) {
 // ---------------------------------------------------------------- typing and demo
 
 function TypeField({ c }: { c: DeskController }) {
+  const t = useT();
   const [text, setText] = useState("");
   return (
     <form
@@ -206,7 +219,7 @@ function TypeField({ c }: { c: DeskController }) {
     >
       <label className={s.field}>
         <Keyboard size={18} aria-hidden="true" />
-        <span className="sr-only">Bolne ki jagah likhiye</span>
+        <span className="sr-only">{t.typeLabel}</span>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -218,50 +231,52 @@ function TypeField({ c }: { c: DeskController }) {
       </label>
       <button type="submit" disabled={!text.trim()} className={cx(s.btn, s.btnInk)}>
         <PenLine size={16} aria-hidden="true" />
-        <span>Likho</span>
+        <span>{t.typeButton}</span>
       </button>
     </form>
   );
 }
 
 function DemoStepper({ c }: { c: DeskController }) {
+  const t = useT();
+  const ui = useUi();
   const i = Math.min(c.demoIndex, DEMO.length - 1);
   const done = c.demoIndex >= DEMO.length;
   const step = DEMO[done ? DEMO.length - 1 : i];
   return (
-    <div className={s.demo} role="group" aria-label="Demo">
+    <div className={s.demo} role="group" aria-label={t.demo}>
       <span className={s.stepBadge}>
-        <span>Demo</span>
+        <span>{t.demo}</span>
         <span className="num">
           <b>{done ? DEMO.length : i + 1}</b>/{DEMO.length}
         </span>
       </span>
       <p className={s.demoText}>
-        <span className={s.demoTitle}>{step.feature}</span>
+        <span className={s.demoTitle}>{ui === "en" ? step.featureEn : step.feature}</span>
         <span className={s.demoSay} lang={hasHi(step.say) ? "hi" : undefined}>
           “{step.say}”
         </span>
       </p>
       <div className={s.demoCtl}>
-        <button className={s.sq} onClick={() => c.setDemoIndex(Math.max(0, i - 1))} disabled={i === 0 && !done} aria-label="Pichhla">
+        <button className={s.sq} onClick={() => c.setDemoIndex(Math.max(0, i - 1))} disabled={i === 0 && !done} aria-label={t.prev}>
           <ChevronLeft size={18} aria-hidden="true" />
         </button>
         {done ? (
           <button className={cx(s.btn, s.btnInk, s.btnSm)} onClick={() => c.setDemoIndex(0)}>
             <RotateCcw size={16} aria-hidden="true" />
-            <span>Phir se</span>
+            <span>{t.again}</span>
           </button>
         ) : (
-          <button className={cx(s.btn, s.btnInk, s.btnSm)} onClick={() => c.runDemo(i)} aria-label={`Chalao: ${step.say}`}>
+          <button className={cx(s.btn, s.btnInk, s.btnSm)} onClick={() => c.runDemo(i)} aria-label={`${t.play}: ${step.say}`}>
             <Play size={16} aria-hidden="true" />
-            <span>Chalao</span>
+            <span>{t.play}</span>
           </button>
         )}
         <button
           className={s.sq}
           onClick={() => c.setDemoIndex(Math.min(DEMO.length - 1, i + 1))}
           disabled={done || i >= DEMO.length - 1}
-          aria-label="Agla"
+          aria-label={t.next}
         >
           <ChevronRight size={18} aria-hidden="true" />
         </button>
@@ -273,16 +288,17 @@ function DemoStepper({ c }: { c: DeskController }) {
 // ---------------------------------------------------------------- envelope: the night's total
 
 function Envelope({ c }: { c: DeskController }) {
+  const t = useT();
   const l = c.ledger;
-  const t = totals(l);
+  const tt = totals(l);
   const ev = currentEvent(l);
   const today = giftsToday(l);
   const items = today.filter((g) => g.item).map((g) => g.item as string);
   const given = new Set(today.map((g) => g.familyId));
   const left = l.families.filter((f) => !given.has(f.id)).length;
-  const diff = l.countedCash !== undefined ? l.countedCash - t.cash : undefined;
+  const diff = l.countedCash !== undefined ? l.countedCash - tt.cash : undefined;
   return (
-    <section className={s.envelope} aria-label="Aaj ka kul">
+    <section className={s.envelope} aria-label={t.totalLabel}>
       <svg className={s.flap} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path className={s.flapFill} d="M0 0 L50 100 L100 0 Z" />
         <path className={s.flapEdge} d="M0 0 L50 100 L100 0" />
@@ -292,35 +308,35 @@ function Envelope({ c }: { c: DeskController }) {
       </span>
       <div className={s.envBody}>
         <p className={s.envK}>
-          <span>Kul</span>
+          <span>{t.kul}</span>
           <span className={s.envTo}>
             {ev.title}
             {c.mounted && `, ${dayMonth(ev.date)}`}
           </span>
         </p>
-        <p className={cx(s.envTotal, "num")}>{formatRupees(t.total)}</p>
+        <p className={cx(s.envTotal, "num")}>{formatRupees(tt.total)}</p>
         <dl className={s.envSplit}>
           <div>
             <dt className={s.ix}>
               <Banknote size={16} aria-hidden="true" />
-              <span>Cash</span>
+              <span>{t.cash}</span>
             </dt>
-            <dd className="num">{formatRupees(t.cash)}</dd>
+            <dd className="num">{formatRupees(tt.cash)}</dd>
           </div>
           <div>
             <dt className={s.ix}>
               <Smartphone size={16} aria-hidden="true" />
-              <span>UPI</span>
+              <span>{t.upi}</span>
             </dt>
-            <dd className="num">{formatRupees(t.upi)}</dd>
+            <dd className="num">{formatRupees(tt.upi)}</dd>
           </div>
           <div>
             <dt className={s.ix}>
               <Gift size={16} aria-hidden="true" />
-              <span>Saamaan</span>
+              <span>{t.items}</span>
             </dt>
             <dd className="num">
-              {t.items}
+              {tt.items}
               {items.length > 0 && (
                 <small>
                   {cap(items[0])}
@@ -335,17 +351,21 @@ function Envelope({ c }: { c: DeskController }) {
         {diff === undefined ? (
           <span className={s.ix}>
             <Users size={16} aria-hidden="true" />
-            <span>Abhi aane baaki: {left}</span>
+            <span>
+              {t.leftToCome}: {left}
+            </span>
           </span>
         ) : (
           <>
             <span className={s.ix}>
               <Calculator size={16} aria-hidden="true" />
-              <span>Cash gina: {formatRupees(l.countedCash ?? 0)}</span>
+              <span>
+                {t.cashCounted}: {formatRupees(l.countedCash ?? 0)}
+              </span>
             </span>
             <span className={cx(s.envChip, diff === 0 ? s.envOk : s.envOff)}>
               {diff === 0 ? <Check size={14} aria-hidden="true" /> : <CircleAlert size={14} aria-hidden="true" />}
-              <span>{diff === 0 ? "Barabar" : `${formatRupees(Math.abs(diff))} ${diff > 0 ? "zyada" : "kam"}`}</span>
+              <span>{diff === 0 ? t.match : `${formatRupees(Math.abs(diff))} ${diff > 0 ? t.more : t.less}`}</span>
             </span>
           </>
         )}
@@ -354,9 +374,114 @@ function Envelope({ c }: { c: DeskController }) {
   );
 }
 
+// ---------------------------------------------------------------- editing an entry
+
+const MODES: Mode[] = ["cash", "upi", "item"];
+
+function EditForm({ c, g, onDone }: { c: DeskController; g: GiftT; onDone: () => void }) {
+  const t = useT();
+  const f = familyOf(c.ledger, g.familyId);
+  const [name, setName] = useState(f?.display ?? "");
+  const [place, setPlace] = useState(f?.place ?? f?.group ?? "");
+  const [amount, setAmount] = useState(g.amount ? String(g.amount) : "");
+  const [mode, setMode] = useState<Mode>(g.mode);
+  const [item, setItem] = useState(g.item ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const amt = parseInt(amount.replace(/[^\d]/g, ""), 10) || 0;
+  const valid = Boolean((name.trim() || place.trim()) && (amt > 0 || item.trim()));
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const timer = setTimeout(() => setConfirmDelete(false), 3000);
+    return () => clearTimeout(timer);
+  }, [confirmDelete]);
+
+  return (
+    <form
+      className={s.editForm}
+      aria-label={t.editTitle}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid) return;
+        c.edit(g.id, { name, place, amount: amt, mode, item });
+        onDone();
+      }}
+      onKeyDown={(e) => e.key === "Escape" && onDone()}
+    >
+      <p className={s.editHeard}>
+        {t.heardPrefix}{" "}
+        {g.heard.split(" · ").map((h, k) => (
+          <q key={k} lang={hasHi(h) ? "hi" : undefined}>
+            {h}
+          </q>
+        ))}
+      </p>
+      <div className={s.editGrid}>
+        <label className={s.editField}>
+          <span>{t.naam}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" name="name" />
+        </label>
+        <label className={s.editField}>
+          <span>{t.jagah}</span>
+          <input value={place} onChange={(e) => setPlace(e.target.value)} autoComplete="off" name="place" />
+        </label>
+        <label className={s.editField}>
+          <span>{t.rakam}</span>
+          <input
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            inputMode="numeric"
+            placeholder={t.amountPlaceholder}
+            autoComplete="off"
+            name="amount"
+          />
+        </label>
+        <label className={s.editField}>
+          <span>{t.items}</span>
+          <input value={item} onChange={(e) => setItem(e.target.value)} placeholder={t.itemPlaceholder} autoComplete="off" name="item" />
+        </label>
+      </div>
+      <div className={s.editRow}>
+        <span className={s.editK}>{t.tareeka}</span>
+        <div className={cx(s.seg, s.segSm)} role="group" aria-label={t.tareeka}>
+          {MODES.map((m) => (
+            <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+              <span>{modeText(t, m)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {!valid && <p className={s.editNote}>{t.needWhoAndAmount}</p>}
+      <div className={s.editActions}>
+        <button
+          type="button"
+          className={cx(s.btnText, s.btnDangerText)}
+          onClick={() => {
+            if (confirmDelete) {
+              c.remove(g.id);
+              onDone();
+            } else setConfirmDelete(true);
+          }}
+        >
+          <Trash2 size={16} aria-hidden="true" />
+          <span>{confirmDelete ? t.delConfirm : t.del}</span>
+        </button>
+        <span className={s.grow} />
+        <button type="button" className={s.btnGhost} onClick={onDone}>
+          <span>{t.cancel}</span>
+        </button>
+        <button type="submit" className={cx(s.btn, s.btnInk, s.btnSm)} disabled={!valid}>
+          <Check size={16} aria-hidden="true" />
+          <span>{t.save}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // ---------------------------------------------------------------- register
 
-function Rows({ c }: { c: DeskController }) {
+function Rows({ c, editing, setEditing }: { c: DeskController; editing: string | null; setEditing: (id: string | null) => void }) {
+  const t = useT();
   const l = c.ledger;
   const fresh = new Set(c.latest?.reply.giftIds ?? []);
   return (
@@ -367,48 +492,44 @@ function Rows({ c }: { c: DeskController }) {
         const where = whereField(f).value;
         const prev = f ? lastTimeGift(l, f.id) : undefined;
         const prevEv = prev ? eventOf(l, prev.eventId) : undefined;
+        const open = editing === g.id;
         return (
-          <li key={g.id} className={cx(s.rowItem, fresh.has(g.id) && s.fresh)}>
-            <details>
-              <summary className={s.row}>
-                <span className={s.who}>
-                  <span className={s.tile} title={modeLabel(g.mode)}>
-                    <ModeIcon mode={g.mode} />
-                  </span>
-                  <span className={s.whoText}>
-                    <b lang={hasHi(who) ? "hi" : undefined}>{who}</b>
-                    <small>
-                      {[where, modeLabel(g.mode)].filter(Boolean).join(", ")}
-                      <span className={s.rMetaTime}>, {timeOf(g.at)}</span>
-                    </small>
-                  </span>
+          <li key={g.id} id={`row-${g.id}`} className={cx(s.rowItem, fresh.has(g.id) && s.fresh, open && s.rowOpen)}>
+            <button className={s.row} aria-expanded={open} onClick={() => setEditing(open ? null : g.id)}>
+              <span className={s.who}>
+                <span className={s.tile} title={modeText(t, g.mode)}>
+                  <ModeIcon mode={g.mode} />
                 </span>
-                <span className={cx(s.rTime, "num")}>{timeOf(g.at)}</span>
-                <span className={cx(s.rAmt, "num")}>
-                  <span className="sr-only">Aaj: </span>
-                  {g.amount ? formatRupees(g.amount) : cap(g.item)}
-                  {g.amount && g.item ? <small> + {cap(g.item)}</small> : null}
+                <span className={s.whoText}>
+                  <b lang={hasHi(who) ? "hi" : undefined}>{who}</b>
+                  <small>
+                    {[where, modeText(t, g.mode)].filter(Boolean).join(", ")}
+                    <span className={s.rMetaTime}>, {timeOf(g.at)}</span>
+                  </small>
                 </span>
-                <span className={cx(s.rLast, !prev && s.rNew, "num")}>
-                  <span className="sr-only">Pichhli baar: </span>
-                  {prev ? (
-                    <>
-                      {prev.amount ? formatRupees(prev.amount) : cap(prev.item)} ({prevEv?.date.slice(0, 4)})
-                    </>
-                  ) : (
-                    "Pehli baar"
-                  )}
-                </span>
-              </summary>
-              <p className={s.rHeard}>
-                Suna:{" "}
-                {g.heard.split(" · ").map((h, k) => (
-                  <q key={k} lang={hasHi(h) ? "hi" : undefined}>
-                    {h}
-                  </q>
-                ))}
-              </p>
-            </details>
+              </span>
+              <span className={cx(s.rTime, "num")}>{timeOf(g.at)}</span>
+              <span className={cx(s.rAmt, "num")}>
+                <span className="sr-only">{t.today}: </span>
+                {g.amount ? formatRupees(g.amount) : cap(g.item)}
+                {g.amount && g.item ? <small> + {cap(g.item)}</small> : null}
+              </span>
+              <span className={cx(s.rLast, !prev && s.rNew, "num")}>
+                <span className="sr-only">{t.colLast}: </span>
+                {prev ? (
+                  <>
+                    {prev.amount ? formatRupees(prev.amount) : cap(prev.item)} ({prevEv?.date.slice(0, 4)})
+                  </>
+                ) : (
+                  t.firstTime
+                )}
+              </span>
+              <span className={s.rEdit} aria-hidden="true">
+                <Pencil size={15} />
+              </span>
+              <span className="sr-only">, {t.edit}</span>
+            </button>
+            {open && <EditForm c={c} g={g} onDone={() => setEditing(null)} />}
           </li>
         );
       })}
@@ -435,14 +556,16 @@ function FamilyList({ l, limit }: { l: Ledger; limit: number }) {
   );
 }
 
-const TONE_WORD: Record<string, string> = { ok: "Ho gaya", ask: "Sawaal", info: "Jawab", warn: "Dhyan dijiye" };
-
 function Log({ c }: { c: DeskController }) {
+  const t = useT();
   if (c.log.length < 2) return null;
+  const tone: Record<string, string> = { ok: t.toneOk, ask: t.toneAsk, info: t.toneInfo, warn: t.toneWarn };
   return (
     <details className={s.more}>
       <summary>
-        <span>Pichhli baatein ({c.log.length - 1})</span>
+        <span>
+          {t.earlier} ({c.log.length - 1})
+        </span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <ol className={s.log}>
@@ -452,6 +575,7 @@ function Log({ c }: { c: DeskController }) {
           const written = (x.reply.giftIds ?? []).map((id) => after.gifts.find((g) => g.id === id)).filter(Boolean);
           return (
             <li key={x.id}>
+              {x.source === "edit" ? <span className={s.logTone}>{t.byHand}:</span> : null}
               <q lang={hasHi(x.heard) ? "hi" : undefined}>{x.heard}</q>
               {written.length ? (
                 written.map((g) => (
@@ -461,7 +585,7 @@ function Log({ c }: { c: DeskController }) {
                   </span>
                 ))
               ) : (
-                <span className={s.logTone}>{TONE_WORD[x.reply.tone]}</span>
+                <span className={s.logTone}>{tone[x.reply.tone]}</span>
               )}
             </li>
           );
@@ -471,7 +595,8 @@ function Log({ c }: { c: DeskController }) {
   );
 }
 
-function Register({ c }: { c: DeskController }) {
+function Register({ c, editing, setEditing }: { c: DeskController; editing: string | null; setEditing: (id: string | null) => void }) {
+  const t = useT();
   const l = c.ledger;
   const today = giftsToday(l);
   const left = l.families.filter((f) => !today.some((g) => g.familyId === f.id)).length;
@@ -479,48 +604,52 @@ function Register({ c }: { c: DeskController }) {
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (!confirm) return;
-    const t = setTimeout(() => setConfirm(false), 3000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setConfirm(false), 3000);
+    return () => clearTimeout(timer);
   }, [confirm]);
   return (
     <section className={cx(s.card, s.register)} aria-labelledby="reg-h">
       <div className={s.regHead}>
-        <h2 id="reg-h">Aaj ka register</h2>
-        <span className={s.regCount}>{today.length} lifafe</span>
+        <h2 id="reg-h">{t.register}</h2>
+        <span className={s.regCount}>{t.envelopes(today.length)}</span>
         <div className={s.regActions}>
           <button className={s.btnGhost} onClick={c.download} aria-label="CSV download">
             <Download size={16} aria-hidden="true" />
-            <span>CSV</span>
+            <span>{t.csv}</span>
           </button>
           <button
             className={cx(s.btnGhost, confirm && s.btnDanger)}
             onClick={() => {
               if (confirm) {
                 c.reset();
+                setEditing(null);
                 setConfirm(false);
               } else setConfirm(true);
             }}
           >
             <RotateCcw size={16} aria-hidden="true" />
-            <span>{confirm ? "Phir dabaiye" : "Demo reset"}</span>
+            <span>{confirm ? t.resetConfirm : t.reset}</span>
           </button>
         </div>
       </div>
       {today.length ? (
         <>
           <div className={s.regCols} aria-hidden="true">
-            <span>Naam</span>
-            <span>Samay</span>
-            <span>Rakam</span>
-            <span>Pichhli baar</span>
+            <span>{t.colName}</span>
+            <span>{t.colTime}</span>
+            <span>{t.colAmount}</span>
+            <span>{t.colLast}</span>
+            <span />
           </div>
-          <Rows c={c} />
+          <Rows c={c} editing={editing} setEditing={setEditing} />
           {left > 0 && (
             <details className={s.more}>
               <summary>
                 <span className={s.ix}>
                   <Users size={16} aria-hidden="true" />
-                  <span>Abhi aane baaki ({left})</span>
+                  <span>
+                    {t.leftToCome} ({left})
+                  </span>
                 </span>
                 <ChevronDown size={16} aria-hidden="true" />
               </summary>
@@ -530,10 +659,8 @@ function Register({ c }: { c: DeskController }) {
         </>
       ) : (
         <div className={s.empty}>
-          <p className={s.emptyLead}>Pehla lifafa boliye.</p>
-          <p className={s.emptySub}>
-            Yaad hain: {l.families.length} parivar, {past} shaadiyan
-          </p>
+          <p className={s.emptyLead}>{t.emptyLead}</p>
+          <p className={s.emptySub}>{t.remembered(l.families.length, past)}</p>
           <FamilyList l={l} limit={5} />
         </div>
       )}
@@ -546,8 +673,26 @@ function Register({ c }: { c: DeskController }) {
 
 export default function Desk() {
   const c = useDeskController();
+  const ui: UiLang = c.lang === "en-IN" ? "en" : "hi";
   const asking = c.latest?.reply.tone === "ask" && Boolean(c.pending);
   const ev = currentEvent(c.ledger);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  // The edit button on the slip opens that entry's row in the register.
+  function openEditor(id: string) {
+    setEditing(id);
+    requestAnimationFrame(() =>
+      document.getElementById(`row-${id}`)?.scrollIntoView({
+        block: "center",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      }),
+    );
+  }
+
+  // The page's language follows the desk's, for screen readers and fonts.
+  useEffect(() => {
+    document.documentElement.lang = ui === "hi" ? "hi-IN" : "en-IN";
+  }, [ui]);
 
   // Space to talk while the desk is on screen and nothing else has focus.
   // Not while reading the story (Space scrolls there), never with modifier keys.
@@ -581,12 +726,12 @@ export default function Desk() {
     return () => ro.disconnect();
   }, []);
 
-  const live = c.latest ? `${c.latest.heard}. ${c.latest.reply.text}` : "";
+  const live = c.latest ? `${c.latest.heard}. ${ui === "en" ? c.latest.reply.text : c.latest.reply.say}` : "";
 
   return (
-    <>
+    <LangContext.Provider value={ui}>
       <a className={s.skip} href="#voice">
-        Bolne par jaayen
+        {ui === "en" ? "Skip to speaking" : "Bolne par jaayen"}
       </a>
       <header className={s.top}>
         <div className={cx(s.wrap, s.topIn)}>
@@ -615,7 +760,7 @@ export default function Desk() {
       </header>
 
       <main id="desk" className={cx(s.wrap, s.app)}>
-        <section id="voice" className={cx(s.card, s.voice)} aria-label="Bolkar likhiye" tabIndex={-1}>
+        <section id="voice" className={cx(s.card, s.voice)} aria-label={ui === "en" ? "Speak an entry" : "Bolkar likhiye"} tabIndex={-1}>
           <div className={s.voiceTop}>
             <EngineStatus c={c} />
           </div>
@@ -625,8 +770,8 @@ export default function Desk() {
               <HeardLine c={c} />
             </div>
           </div>
-          <div id="turn" className={s.turn} aria-label="Jawab" tabIndex={-1}>
-            <TurnBody c={c} />
+          <div id="turn" className={s.turn} aria-label={ui === "en" ? "Reply" : "Jawab"} tabIndex={-1}>
+            <TurnBody c={c} onEdit={openEditor} />
           </div>
           <TypeField c={c} />
           <DemoStepper c={c} />
@@ -634,7 +779,7 @@ export default function Desk() {
 
         <div className={s.side}>
           <Envelope c={c} />
-          <Register c={c} />
+          <Register c={c} editing={editing} setEditing={setEditing} />
         </div>
       </main>
 
@@ -647,6 +792,6 @@ export default function Desk() {
       <p className="sr-only" aria-live="polite">
         <span key={c.latest?.id}>{live}</span>
       </p>
-    </>
+    </LangContext.Provider>
   );
 }

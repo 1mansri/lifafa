@@ -20,7 +20,11 @@ Open **http://localhost:3000**. No keys and no `.env` file are needed.
 
 Without Docker: `npm install`, then `npm run dev`.
 
-**Microphone:** browsers allow the mic only on `https://` or `http://localhost`, and speech recognition needs Chrome or Edge. If you open the app from another machine's IP, or in another browser, use the **demo bar** at the bottom of the voice card ("Chalao" runs the next of 11 scripted sentences) or type a sentence. Both run exactly the same pipeline as speech. On a laptop you can also press **Space** to start and stop listening.
+**Microphone:** browsers allow the mic only on `https://` or `http://localhost`, and speech recognition needs Chrome or Edge (Safari on iPhone). Opening the app on a phone at `http://<laptop-IP>:3000` blocks the mic, and the app says so ("Mic ke liye https chahiye"). For a phone, use an https deployment of the app. Without the mic, use the **demo bar** at the bottom of the voice card ("Chalao" runs the next of 11 scripted sentences) or type a sentence: both run exactly the same pipeline as speech. On a laptop you can also press **Space** to start and stop listening.
+
+**हिंदी / English:** switches the whole desk: the labels, the replies on screen and spoken aloud, and the language the recogniser listens for. The choice is remembered.
+
+**Editing:** tap any row in the register, or **Badlein / Edit** on the slip, to change the name, place, amount, method or item, or to delete the entry. A new place moves the entry to the matching family (for example from the Kanpur Sharmas to the Lucknow Sharmas); a spelling fix keeps the family and its history.
 
 ## What you can say
 
@@ -81,7 +85,7 @@ More detail and the reasons behind each choice: [docs/ARCHITECTURE.md](docs/ARCH
 npm test
 ```
 
-20 tests cover Hindi, English and mixed amounts, name and place extraction in both scripts, family matching, corrections, multi-entry sentences, and complete desk conversations.
+24 tests cover Hindi, English and mixed amounts, name and place extraction in both scripts, family matching, corrections, multi-entry sentences, and complete desk conversations.
 
 ## Layout
 

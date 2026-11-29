@@ -1,8 +1,8 @@
 // The conversation at the gift desk.
 //
 // Each spoken sentence is parsed, applied to the register, and answered with
-// one short line that is both shown and spoken back in Hindi, so the person
-// at the desk can keep their eyes on the envelopes. When something is
+// one short line that is shown and spoken back, in Hindi (`say`) or English
+// (`text`), so the person at the desk can keep their eyes on the envelopes. When something is
 // missing or ambiguous the desk asks one question and remembers what it was
 // waiting for, so the answer can be just "1100" or "Kanpur wale".
 
@@ -17,6 +17,7 @@ import {
   labelHi,
   makeFamily,
   matchFamilies,
+  regiftTo,
   removeGift,
   resolveFamily,
   totals,
@@ -42,9 +43,9 @@ export type DeskState = {
 };
 
 export type Reply = {
-  /** Shown on screen. */
+  /** The reply in English: shown and spoken when the desk is set to English. */
   text: string;
-  /** Spoken aloud, in Hindi. */
+  /** The reply in Hindi: shown and spoken when the desk is set to Hindi. */
   say: string;
   tone: "ok" | "ask" | "info" | "warn";
   /** Entries to highlight in the register. */
@@ -81,17 +82,17 @@ function commit(state: DeskState, draft: AddDraft, family: Family, isNew: boolea
   ledger = res.ledger;
   const f = familyOf(ledger, family.id)!;
   const d = describeGift(res.gift);
-  let text = `Likh liya: ${labelEn(f)} — ${d.en}.`;
+  let text = `Written: ${labelEn(f)}, ${d.en}.`;
   let say = `लिख लिया। ${labelHi(f)}, ${d.hi}।`;
 
   const prev = lastTime(ledger, f.id, res.gift.id);
   if (prev) {
     const ev = eventOf(ledger, prev.eventId);
     const p = describeGift(prev);
-    text += ` Pichhli baar (${ev?.title}) ${p.en}.`;
+    text += ` Last time, at ${ev?.title}: ${p.en}.`;
     say += ` पिछली बार ${p.hi}।`;
   } else if (isNew) {
-    text += " Naya parivar.";
+    text += " New family.";
   }
   return {
     state: { ...state, ledger, pending: undefined, lastGiftId: res.gift.id },
@@ -107,7 +108,7 @@ function askWhich(state: DeskState, purpose: "add" | "lookup", draft: AddDraft, 
   return {
     state: { ...state, pending: { kind: "choose", purpose, draft, candidates: candidates.map((f) => f.id) } },
     reply: {
-      text: `${n} parivar mile: ${opts.join(" ya ")}. Kaun se? (ya "naye wale")`,
+      text: `${n} families match. ${opts.join(", or ")}. Which one?`,
       say: `${n === 2 ? "दो" : n} परिवार मिले। ${optsHi.join(", या ")}। कौन से?`,
       tone: "ask",
     },
@@ -120,7 +121,7 @@ function tryAdd(state: DeskState, draft: AddDraft): Turn {
     const d = describeGift({ amount: draft.amount ?? 0, mode: draft.mode, item: draft.item });
     return {
       state: { ...state, pending: { kind: "giver", draft } },
-      reply: { text: `${d.en} — kisne diye?`, say: `${d.hi}, किसने दिए?`, tone: "ask" },
+      reply: { text: `${d.en}. Who gave it?`, say: `${d.hi}, किसने दिए?`, tone: "ask" },
       intents: [],
     };
   }
@@ -128,7 +129,7 @@ function tryAdd(state: DeskState, draft: AddDraft): Turn {
     return {
       state: { ...state, pending: { kind: "amount", draft } },
       reply: {
-        text: `${labelEn(draft.giver)} — kitne diye?`,
+        text: `${labelEn(draft.giver)}. How much?`,
         say: `${labelHi(draft.giver)} ने कितने दिए?`,
         tone: "ask",
       },
@@ -147,14 +148,10 @@ function lookupReply(state: DeskState, family: Family): Turn {
   if (!hist.length) {
     return {
       state: { ...state, pending: undefined },
-      reply: { text: `${labelEn(family)}: abhi koi entry nahi.`, say: `${labelHi(family)} की कोई एंट्री नहीं है।`, tone: "info" },
+      reply: { text: `${labelEn(family)}: no entries yet.`, say: `${labelHi(family)} की कोई एंट्री नहीं है।`, tone: "info" },
       intents: [],
     };
   }
-  const lines = hist.map((g) => {
-    const ev = eventOf(l, g.eventId);
-    return `${ev?.current ? "Aaj" : ev?.title}: ${describeGift(g).en}`;
-  });
   const past = hist.filter((g) => !eventOf(l, g.eventId)?.current);
   const latest = past[0] ?? hist[0];
   const ev = eventOf(l, latest.eventId);
@@ -162,9 +159,10 @@ function lookupReply(state: DeskState, family: Family): Turn {
   const say = ev?.current
     ? `${labelHi(family)} ने आज ${d.hi} दिए हैं।`
     : `${labelHi(family)} ने ${ev?.titleHi} में ${d.hi} दिए थे।`;
+  const text = ev?.current ? `${labelEn(family)} gave ${d.en} today.` : `${labelEn(family)} gave ${d.en} at ${ev?.title}.`;
   return {
     state: { ...state, pending: undefined },
-    reply: { text: `${labelEn(family)} — ${lines.join(" · ")}`, say, tone: "info", familyId: family.id },
+    reply: { text, say, tone: "info", familyId: family.id },
     intents: [],
   };
 }
@@ -176,7 +174,7 @@ function tryLookup(state: DeskState, draft: AddDraft): Turn {
   return {
     state: { ...state, pending: undefined },
     reply: {
-      text: `${labelEn(draft.giver)}: register mein nahi mile.`,
+      text: `${labelEn(draft.giver)} is not in the register.`,
       say: `${labelHi(draft.giver)} रजिस्टर में नहीं मिले।`,
       tone: "warn",
     },
@@ -194,7 +192,7 @@ function correct(state: DeskState, intent: Extract<Intent, { kind: "correct" }>)
   if (!gift) {
     return {
       state,
-      reply: { text: "Badalne ke liye koi entry nahi hai.", say: "बदलने के लिए कोई एंट्री नहीं है।", tone: "warn" },
+      reply: { text: "There is no entry to change.", say: "बदलने के लिए कोई एंट्री नहीं है।", tone: "warn" },
       intents: [],
     };
   }
@@ -211,22 +209,9 @@ function correct(state: DeskState, intent: Extract<Intent, { kind: "correct" }>)
     };
     // A new name means a different person: don't carry the old place across.
     if (intent.giver.name && !intent.giver.place) merged.place = undefined;
-    const others = ledger.families.filter((f) => f.id !== old.id);
-    const found = matchFamilies(others, merged)[0]?.family;
-    const onlyThisGift = ledger.gifts.filter((g) => g.familyId === old.id).length === 1;
-    if (found) {
-      familyId = found.id;
-      ledger = updateGift(ledger, gift.id, { familyId });
-      if (onlyThisGift) ledger = { ...ledger, families: ledger.families.filter((f) => f.id !== old.id) };
-    } else if (onlyThisGift) {
-      const replaced = { ...makeFamily(merged, old.side), id: old.id };
-      ledger = upsertFamily(ledger, replaced);
-    } else {
-      const fresh = makeFamily(merged, old.side);
-      ledger = upsertFamily(ledger, fresh);
-      familyId = fresh.id;
-      ledger = updateGift(ledger, gift.id, { familyId });
-    }
+    const moved = regiftTo(ledger, gift.id, merged);
+    ledger = moved.ledger;
+    familyId = moved.familyId;
   }
   if (intent.amount !== undefined) ledger = updateGift(ledger, gift.id, { amount: intent.amount, mode: gift.mode === "item" ? "cash" : gift.mode });
 
@@ -236,7 +221,7 @@ function correct(state: DeskState, intent: Extract<Intent, { kind: "correct" }>)
   return {
     state: { ...state, ledger, pending: undefined, lastGiftId: g.id },
     reply: {
-      text: `Theek kiya: ${labelEn(f)} — ${d.en}.`,
+      text: `Fixed: ${labelEn(f)}, ${d.en}.`,
       say: `ठीक कर दिया। ${labelHi(f)}, ${d.hi}।`,
       tone: "ok",
       giftIds: [g.id],
@@ -249,7 +234,7 @@ function correct(state: DeskState, intent: Extract<Intent, { kind: "correct" }>)
 function undo(state: DeskState): Turn {
   const gift = lastGift(state);
   if (!gift || eventOf(state.ledger, gift.eventId)?.current !== true) {
-    return { state, reply: { text: "Hatane ke liye koi entry nahi.", say: "हटाने के लिए कोई एंट्री नहीं है।", tone: "warn" }, intents: [] };
+    return { state, reply: { text: "There is no entry to remove.", say: "हटाने के लिए कोई एंट्री नहीं है।", tone: "warn" }, intents: [] };
   }
   const f = familyOf(state.ledger, gift.familyId);
   const ledger = removeGift(state.ledger, gift.id);
@@ -257,7 +242,7 @@ function undo(state: DeskState): Turn {
   return {
     state: { ...state, ledger, pending: undefined, lastGiftId: undefined },
     reply: {
-      text: `Hata diya: ${f ? labelEn(f) : ""} — ${d.en}.`,
+      text: `Removed: ${f ? labelEn(f) : ""}, ${d.en}.`,
       say: `हटा दिया। ${f ? labelHi(f) : ""}, ${d.hi}।`,
       tone: "ok",
     },
@@ -268,7 +253,7 @@ function undo(state: DeskState): Turn {
 function totalReply(state: DeskState): Reply {
   const t = totals(state.ledger);
   return {
-    text: `Aaj ${t.entries} entries · cash ${formatRupees(t.cash)} · UPI ${formatRupees(t.upi)}${t.items ? ` · ${t.items} saamaan` : ""} · kul ${formatRupees(t.total)}.`,
+    text: `${t.entries} entries today. Cash ${formatRupees(t.cash)}, UPI ${formatRupees(t.upi)}. Total ${formatRupees(t.total)}.`,
     say: `आज ${t.entries} एंट्री। कैश ${rupeesHi(t.cash)}${t.upi ? `, यूपीआई ${rupeesHi(t.upi)}` : ""}। कुल ${rupeesHi(t.total)}।`,
     tone: "info",
   };
@@ -282,20 +267,18 @@ function countReply(state: DeskState, counted: number): Turn {
   let say: string;
   let tone: Reply["tone"] = "ok";
   if (diff === 0) {
-    text = `Hisaab barabar: register mein cash ${formatRupees(t.cash)}, gina hua ${formatRupees(counted)}.`;
+    text = `The cash matches: ${formatRupees(counted)}.`;
     say = `हिसाब बराबर है। ${rupeesHi(counted)}।`;
   } else {
     tone = "warn";
-    const word = diff < 0 ? "kam" : "zyada";
-    text = `Register mein cash ${formatRupees(t.cash)}, gina hua ${formatRupees(counted)}: ${formatRupees(Math.abs(diff))} ${word}.`;
+    text = `Register cash ${formatRupees(t.cash)}, counted ${formatRupees(counted)}. ${formatRupees(Math.abs(diff))} ${diff < 0 ? "short" : "extra"}.`;
     say = `रजिस्टर में ${rupeesHi(t.cash)}, गिने हुए ${rupeesHi(counted)}। ${rupeesHi(Math.abs(diff))} ${diff < 0 ? "कम" : "ज़्यादा"} हैं।`;
   }
   return { state: { ...state, ledger, pending: undefined }, reply: { text, say, tone }, intents: [] };
 }
 
 const HELP: Reply = {
-  text:
-    'Boliye: "Sharma ji Kanpur wale gyarah sau" · "Verma ji 2100 online" · "Sharma ji ne kya diya tha?" · "nahi, 2100" · "pichhli entry hatao" · "kul kitna hua" · "cash gina 45000"',
+  text: 'Say "Sharma ji Kanpur wale 1100", or ask "Sharma ji ne kya diya tha?"',
   say: "बोलिए, शर्मा जी कानपुर वाले ग्यारह सौ। या पूछिए, शर्मा जी ने क्या दिया था।",
   tone: "info",
 };
@@ -316,7 +299,7 @@ function continuePending(state: DeskState, intents: Intent[], heard: string): Tu
   if (first.kind === "no" || first.kind === "undo") {
     return {
       state: { ...state, pending: undefined },
-      reply: { text: "Theek hai, chhod diya.", say: "ठीक है, छोड़ दिया।", tone: "info" },
+      reply: { text: "Okay, left it.", say: "ठीक है, छोड़ दिया।", tone: "info" },
       intents,
     };
   }
@@ -395,7 +378,7 @@ export function handle(state: DeskState, utterance: string): Turn {
       if (intents.length > 1) {
         return {
           state: s,
-          reply: { text: `${ids.length} entries: ${texts.join(" ")}`, say: `${ids.length} एंट्री लिख लीं।`, tone: "ok", giftIds: ids },
+          reply: { text: `${ids.length} entries written.`, say: `${ids.length} एंट्री लिख लीं।`, tone: "ok", giftIds: ids },
           intents,
         };
       }
@@ -414,22 +397,83 @@ export function handle(state: DeskState, utterance: string): Turn {
     case "help":
       return { state: s, reply: HELP, intents };
     case "yes":
-      return { state: s, reply: { text: "Theek hai.", say: "ठीक है।", tone: "info" }, intents };
+      return { state: s, reply: { text: "Okay.", say: "ठीक है।", tone: "info" }, intents };
     case "no":
       return {
         state: s,
-        reply: { text: 'Kya badalna hai? Boliye "nahi, 2100" ya "pichhli entry hatao".', say: "क्या बदलना है?", tone: "ask" },
+        reply: { text: "What should change?", say: "क्या बदलना है?", tone: "ask" },
         intents,
       };
     default:
       return {
         state: s,
         reply: {
-          text: 'Samajh nahi aaya. Aise boliye: "Sharma ji Kanpur wale gyarah sau".',
+          text: 'Didn’t catch that. Try "Sharma ji Kanpur wale 1100".',
           say: "समझ नहीं आया। ऐसे बोलिए, शर्मा जी कानपुर वाले ग्यारह सौ।",
           tone: "warn",
         },
         intents,
       };
   }
+}
+
+// --- Editing by hand -----------------------------------------------------------
+
+export type EntryEdit = { name: string; place: string; amount: number; mode: Mode; item?: string };
+
+/** Read the edit form's name and place the same way a spoken sentence is read. */
+function giverFromForm(name: string, place: string): GiverRef {
+  const n = name.trim().replace(/\s+(ji|जी)$/i, "");
+  const p = place.trim().replace(/\s+(wale|वाले)$/i, "");
+  if (!n && !p) return {};
+  const first = parseAll(`${n}${n ? " ji" : ""}${p ? ` ${p} wale` : ""} 1`)[0];
+  const g = first?.kind === "add" ? first.giver : undefined;
+  return g && !giverIsEmpty(g) ? g : { name: n || undefined, place: p || undefined };
+}
+
+/** Change any entry in the register: who gave it, how much, and how. */
+export function editEntry(state: DeskState, id: string, e: EntryEdit): Turn {
+  const gift = state.ledger.gifts.find((g) => g.id === id);
+  if (!gift) return { state, reply: { text: "That entry is no longer there.", say: "यह एंट्री नहीं मिली।", tone: "warn" }, intents: [] };
+  let ledger = state.ledger;
+  let familyId = gift.familyId;
+  const old = familyOf(ledger, gift.familyId);
+  const giver = giverFromForm(e.name, e.place);
+  if (old && !giverIsEmpty(giver)) {
+    // Still the same family (a spelling fix, or a place added): keep it. Otherwise move the entry.
+    if (matchFamilies([old], giver).length) ledger = upsertFamily(ledger, enrichFamily(old, giver));
+    else {
+      const moved = regiftTo(ledger, id, giver);
+      ledger = moved.ledger;
+      familyId = moved.familyId;
+    }
+  }
+  const item = e.item?.trim() || undefined;
+  ledger = updateGift(ledger, id, { amount: Math.max(0, Math.round(e.amount || 0)), mode: e.mode, item });
+  const g = ledger.gifts.find((x) => x.id === id)!;
+  const f = familyOf(ledger, familyId)!;
+  const d = describeGift(g);
+  return {
+    state: { ...state, ledger, pending: undefined },
+    reply: { text: `Changed: ${labelEn(f)}, ${d.en}.`, say: `बदल दिया। ${labelHi(f)}, ${d.hi}।`, tone: "ok", giftIds: [id], familyId: f.id },
+    intents: [],
+  };
+}
+
+/** Remove any entry from the register. */
+export function deleteEntry(state: DeskState, id: string): Turn {
+  const gift = state.ledger.gifts.find((g) => g.id === id);
+  if (!gift) return { state, reply: { text: "That entry is no longer there.", say: "यह एंट्री नहीं मिली।", tone: "warn" }, intents: [] };
+  const f = familyOf(state.ledger, gift.familyId);
+  const d = describeGift(gift);
+  return {
+    state: {
+      ...state,
+      ledger: removeGift(state.ledger, id),
+      pending: undefined,
+      lastGiftId: state.lastGiftId === id ? undefined : state.lastGiftId,
+    },
+    reply: { text: `Removed: ${f ? labelEn(f) : ""}, ${d.en}.`, say: `हटा दिया। ${f ? labelHi(f) : ""}, ${d.hi}।`, tone: "ok" },
+    intents: [],
+  };
 }

@@ -111,6 +111,15 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btnText > span {
+  text-box: trim-both cap alphabetic;
+}
+.btnDangerText {
+  color: var(--kumkum);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1414,7 +1423,7 @@ details[open] > summary .histChevron {
 .regCols,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 84px 112px;
+  grid-template-columns: minmax(0, 1fr) 64px 84px 112px 20px;
   align-items: center;
   column-gap: 10px;
 }
@@ -1440,9 +1449,29 @@ details[open] > summary .histChevron {
   border-top-color: transparent;
 }
 .row {
+  width: 100%;
   min-height: 56px;
   padding: 6px 10px;
   border-radius: 14px;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+}
+.rEdit {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .rowItem:not(.fresh) .row:hover {
+    background: var(--sunk);
+  }
+  .row:hover .rEdit {
+    color: var(--ink);
+  }
+}
+.rowOpen .row .rEdit {
+  color: var(--rani-text);
 }
 .who {
   display: flex;
@@ -1537,12 +1566,16 @@ details[open] > summary .histChevron {
     display: none;
   }
   .row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto 18px;
     row-gap: 2px;
     padding: 10px 8px;
     min-height: 64px;
   }
   .who {
+    grid-row: 1 / 3;
+  }
+  .rEdit {
+    grid-column: 3;
     grid-row: 1 / 3;
   }
   .rTime {
@@ -2108,5 +2141,141 @@ details[open] > summary .histChevron {
 @keyframes fade {
   from {
     opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- editing by hand */
+
+.slipMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.slipEdit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.slipEdit > span {
+  text-box: trim-both cap alphabetic;
+}
+@media (hover: hover) and (pointer: fine) {
+  .slipEdit:hover {
+    border-color: var(--ink-3);
+    color: var(--ink);
+  }
+}
+
+.rowOpen {
+  border-top-color: var(--line);
+}
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0 10px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: var(--sunk);
+}
+.editHeard {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.editHeard q {
+  color: var(--ink-2);
+}
+.editHeard q + q {
+  margin-left: 6px;
+}
+.editGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.editField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.editField input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.editField input:focus {
+  border-color: var(--ink-3);
+}
+.editRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.editK {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.editNote {
+  font-size: 13px;
+  color: var(--marigold-ink);
+}
+.editActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+}
+
+@media (max-width: 760px) {
+  .dockText {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .dockText > span,
+  .dockText > small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dockText > small {
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.85;
+  }
+  .editActions .btnGhost,
+  .editActions .btn {
+    height: 44px;
+  }
+  .slipEdit {
+    height: 36px;
   }
 }
