@@ -1,18 +1,20 @@
 # Lifafa — architecture
 
-Lifafa is a voice-first shagun (wedding gift) register. The person at the gift desk speaks each envelope; Lifafa writes it down, recognises the family from earlier weddings, and answers "what did they give last time?" out loud.
+Lifafa is a voice-first shagun (wedding gift) register. The person at the gift desk speaks each envelope; Lifafa writes it down, recognises the family from earlier weddings, and answers "what did they give last time?" out loud. Later, anyone in the family can search the whole register by voice: "Kanpur wale kaun aaye?", "5000 se zyada kisne diya?".
 
 This document explains how it is built and why each choice fits a prototype that judges must be able to start with one command and no keys.
 
 ## The one core flow
 
 1. The desk person taps the mic and says: *"शर्मा जी कानपुर वाले ग्यारह सौ एक"*.
-2. Speech becomes text (browser recognition, or Wispr when a key is set).
+2. Speech becomes text (browser recognition, or Sarvam when a key is set).
 3. The parser turns the text into an intent: an entry for **name** शर्मा, **place** कानपुर, **amount** ₹1,101, **mode** cash.
 4. The family matcher finds the Sharmas of Kanpur from earlier weddings (written in Latin script back then) and not the Sharmas of Lucknow.
 5. The entry is saved, and the app says back, in Hindi: *"लिख लिया। शर्मा जी कानपुर वाले, ग्यारह सौ एक। पिछली बार इक्कीस सौ।"*
 
 If something is missing or ambiguous, step 5 is a question instead ("दो परिवार मिले… कौन से?"), and the next utterance can be just the answer ("Lucknow wale").
+
+A question about the register goes through the same pipeline: *"Kanpur wale kaun aaye?"* becomes a search (place = Kanpur, every wedding), the register shows the matching entries with their total, and the answer is spoken: *"Kanpur वाले: 2 परिवार, 4 एंट्री, कुल चौवन सौ एक रुपये। …"*
 
 ## Components
 
@@ -20,9 +22,9 @@ If something is missing or ambiguous, step 5 is a question instead ("दो प�
 flowchart LR
     Mic[Mic] --> STT{Speech to text}
     STT -->|default| B[Browser recognition]
-    STT -->|WISPR_API_KEY set| W[/api/transcribe → Wispr/]
+    STT -->|SARVAM_API_KEY set| S[/api/transcribe → Sarvam/]
     B --> P[Parser]
-    W --> P
+    S --> P
     Typed[Typed text / sample buttons] --> P
     P --> D[Desk conversation]
     D <--> M[Family matcher]
@@ -32,13 +34,13 @@ flowchart LR
 
 | Piece | File | What it does |
 |-------|------|--------------|
-| Speech in | [lib/speech/browser.ts](../lib/speech/browser.ts), [lib/speech/wispr.ts](../lib/speech/wispr.ts) | Browser recognition with live transcript; or record, convert to 16 kHz WAV, send to Wispr through our server |
-| Wispr proxy | [app/api/transcribe/route.ts](../app/api/transcribe/route.ts) | Holds the key on the server; sends known names as `dictionary_context` |
+| Speech in | [lib/speech/browser.ts](../lib/speech/browser.ts), [lib/speech/record.ts](../lib/speech/record.ts) | Browser recognition with live transcript; or record, convert to 16 kHz WAV, send to Sarvam through our server |
+| Speech proxy | [app/api/transcribe/route.ts](../app/api/transcribe/route.ts) | Holds the key on the server; sends known names and places as Sarvam's `keyterms` |
 | Script handling | [lib/text.ts](../lib/text.ts) | Normalises Devanagari and Latin spellings; builds sound keys that match across scripts |
 | Amounts | [lib/numbers.ts](../lib/numbers.ts) | Reads Hindi, English, digit and mixed amounts; speaks amounts back in natural Hindi |
 | Vocabulary | [lib/lexicon.ts](../lib/lexicon.ts) | The gift-desk words in both scripts: wale, ji, diye, relations, payment modes, items, commands |
-| Parser | [lib/parse.ts](../lib/parse.ts) | Sentence → intent (entry, lookup, correction, undo, total, cash count, answer) |
-| Register and matching | [lib/ledger.ts](../lib/ledger.ts) | Stores families and gifts; decides whether a spoken name is a known family, a new one, or ambiguous |
+| Parser | [lib/parse.ts](../lib/parse.ts) | Sentence → intent (entry, lookup, search, correction, undo, total, cash count, answer) |
+| Register and matching | [lib/ledger.ts](../lib/ledger.ts) | Stores weddings, families and gifts; decides whether a spoken name is a known family, a new one, or ambiguous; runs searches |
 | Conversation | [lib/desk.ts](../lib/desk.ts) | Applies intents, remembers the pending question, writes the reply |
 | Screen | [components/Desk.tsx](../components/Desk.tsx), [components/Turn.tsx](../components/Turn.tsx) | Mic, tagged transcript, slip or question, reply, envelope total, register, family history |
 
@@ -49,10 +51,11 @@ flowchart LR
 | **Rule-based parser, no language model** | Works with no key, offline, in milliseconds. Every decision can be explained and tested. Writes exactly what was said: it cannot round ₹1,101 to ₹1,100 or invent a name, which matters for money records. | An LLM: needs a key (judges would see "key not set" at the main step), adds latency at a busy desk, and may "tidy up" amounts or names. |
 | **Sound keys for names** | The same family is spoken as "शर्मा" today and typed as "Sharma" last year. A consonant skeleton (`srm`) matches across scripts and spellings without any service. | Transliteration APIs or embeddings: need a network or a key, and are harder to explain. |
 | **Ask, don't guess** | When two families fit, a wrong guess silently corrupts the register for years. One spoken question costs two seconds. | Picking the closest match: fast but wrong in exactly the case that matters (two Sharma families). |
-| **Browser speech by default, Wispr as upgrade** | Default works for every judge with no key. Wispr is built for Hinglish, and its `dictionary_context` lets the register teach it the family's names. | Wispr only: its API is by approval, so judges could not run the main flow. |
+| **Browser speech by default, Sarvam as an upgrade** | Default works for every judge with no key. Sarvam's Saaras model is trained on 22 Indian languages and code-mixed speech, takes the register's names as `keyterms`, writes amounts as digits, and its key is available on sign-up. If Sarvam gets costly or goes down, the desk falls back to browser speech or typing, through the same parser. | Cloud speech only: judges without a key could not run the main flow, and an outage would stop the desk. |
 | **Replies spoken in Hindi** | The desk person's eyes and hands are on envelopes and cash. Amounts are spoken as people say them ("ग्यारह सौ एक"). | Screen-only confirmation: forces looking down after every envelope. |
-| **One Next.js app, one container** | Page and the small Wispr proxy in one codebase, one port, one `docker compose up`. | Separate frontend and backend: two services, twice the ways to fail at start-up. |
-| **Register in the browser (localStorage)** | Nothing to set up, works offline at a venue, nothing leaves the device. | A database: another container, accounts, and privacy questions for a prototype. |
+| **One Next.js app, one container** | Page and the small Sarvam proxy in one codebase, one port, one `docker compose up`. | Separate frontend and backend: two services, twice the ways to fail at start-up. |
+| **Register in the browser (localStorage)** | Nothing to set up, works offline at a venue, nothing leaves the device. Judges open the app and talk to it at once, with no sign-up. | A database with accounts: another container, a login screen between the judge and the voice feature, and every judge writing into one shared register on the public link. Planned for family sharing (see Limits). |
+| **Search as filters, not free text** | A spoken question becomes the same kinds of fields an entry has (family, place, amount, method, item, wedding), so the parser, matcher and tests are shared, and the answer can be checked against the list on screen. | Full-text search over the transcripts: misses "शर्मा" vs "Sharma" and cannot answer "more than 5000". |
 | **Typed input and sample buttons** | The mic only works on https or localhost and in Chrome/Edge. Judges on another machine still see the full flow, through the identical pipeline. | Mic only: the demo fails silently on the wrong browser. |
 
 ## What the parser understands
@@ -74,6 +77,9 @@ A small grammar assigns open words:
 | `X se` | place, when a name is also given |
 | `… nahi nahi Y` | the part after the correction wins |
 | `X 1100, Y 2100` | two entries |
+| `kaun`, `kisne`, `dikhao`, `khojo` + filters | a search over every wedding |
+| `5000 se zyada`, `1000 se kam`, `more than 5000` | amount more or less than |
+| `X ki shaadi mein`, `X wali shaadi` | one wedding (a search filter, never a name) |
 
 Edge cases handled: surnames that are number words (`Das ji`), `likh do` where "do" is the verb not "two", quantities before items (`ek saree`), `₹`, commas and `/-` in amounts.
 
@@ -117,7 +123,7 @@ One set, Lucide (`lucide-react`). Every icon and text pair is an inline-flex row
 
 | Width | Layout |
 |-------|--------|
-| Phone, up to 760px | Envelope total on top, then the voice card (what was heard, the slip or question, typing, demo bar), then the register. The mic is a full-width button docked at the bottom. |
+| Phone, up to 760px | Envelope total on top, then the voice card (what was heard, the slip or question, typing, demo bar), then the register with its search box. The mic is a full-width button docked at the bottom; the weddings list opens as a bottom sheet. |
 | Tablet, 761-1023px | The same single column, with the big mic inside the voice card. |
 | Laptop, 1024px and up | Voice card on the left; envelope and register on the right (528px, 440px below 1180px). |
 
@@ -132,7 +138,7 @@ The voice card and the register adapt to their own width (container queries): th
 
 ## Testing
 
-`npm test` runs 24 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, and complete conversations including the "which Sharma?" question and the end-of-night cash count.
+`npm test` runs 35 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, voice search (place, amount ranges, method, item, wedding), separate weddings, complete conversations including the "which Sharma?" question and the end-of-night cash count, and the speech route with no keys and with Sarvam (its network call mocked).
 
 ## Limits and next steps
 
@@ -140,7 +146,7 @@ The voice card and the register adapt to their own width (container queries): th
 |-----------|-----------|
 | One device, one register | Share one family register across phones; export already works as CSV |
 | Vocabulary is the common gift-desk words | Add words seen in real desks; an optional LLM fallback for sentences the rules cannot parse, returning the same intent shape, never writing amounts itself |
-| Browser recognition needs internet | On-device recognition where browsers support it; Wispr for noisy venues |
+| Browser recognition needs internet | On-device recognition where browsers support it; Sarvam for noisy venues |
 | UPI gifts are spoken like cash | Log UPI gifts automatically from a payment link or QR (e.g. Razorpay) and keep voice for cash and items |
 
 ## Hackathon rules
@@ -150,6 +156,6 @@ The voice card and the register adapt to their own width (container queries): th
 | Starts with `docker compose up` | One service from one Dockerfile |
 | Port declared | `3000:3000` |
 | Works with no secret keys | Browser speech, local parser, local storage |
-| "Key not set" message | Shown for Wispr; the flow continues |
-| `.env.example`, starts without `.env` | Both variables optional |
-| About 300+ lines of own code | About 3,500 lines across lib, components, tests |
+| "Key not set" message | "Sarvam key not set" above the mic; the flow continues with browser speech |
+| `.env.example`, starts without `.env` | Every variable optional |
+| About 300+ lines of own code | About 9,000 lines across lib, components, styles and tests |

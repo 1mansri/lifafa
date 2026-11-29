@@ -10,7 +10,7 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-import { ArrowRight, Check, Ear, KeyRound, MessageCircleQuestion, Mic, MonitorSmartphone, WifiOff } from "lucide-react";
+import { ArrowRight, Check, Ear, KeyRound, MessageCircleQuestion, Mic, MonitorSmartphone, Search, WifiOff } from "lucide-react";
 import s from "./story.module.css";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
@@ -182,6 +182,14 @@ export default function Story() {
         </div>
 
         <ul className={s.facts}>
+          <li>
+            <span className={s.roundLine}>
+              <Search size={16} aria-hidden="true" />
+            </span>
+            <span>
+              Saal bhar baad bhi poochiye: <b>&ldquo;Kanpur wale kaun aaye?&rdquo;</b>
+            </span>
+          </li>
           <li>
             <span className={s.roundLine}>
               <KeyRound size={16} aria-hidden="true" />

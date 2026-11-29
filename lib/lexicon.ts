@@ -34,8 +34,10 @@ L("glue", "hai", "hain", "tha", "the", "thi", "par", "pe", "bhi", "hi", "to", "t
   "unka", "unki", "unke", "inka", "inki", "inke", "उनका", "उनकी", "उनके", "इनका", "इनकी", "इनके",
   "hamare", "humne", "maine", "हमारे", "हमने", "मैंने", "is", "this", "that", "for", "from", "of", "by",
   "at", "in", "a", "an", "it", "what", "how", "much", "many", "did", "does", "was", "were", "are", "to",
-  "us", "we", "they", "should", "please", "baar", "bar", "बार", "time", "aaj", "आज", "kal", "कल", "abhi",
-  "अभी", "saal", "साल", "pichhle", "pichle", "पिछले", "yahaan", "baad", "बाद");
+  "us", "we", "they", "should", "please", "baar", "bar", "बार", "time", "kal", "कल", "abhi",
+  "अभी", "saal", "साल", "pichhle", "pichle", "पिछले", "yahaan", "baad", "बाद", "all", "every", "everyone",
+  "sare", "saare", "सारे", "sabhi", "सभी", "than");
+L("today", "aaj", "today", "आज");
 
 // --- Entry words -----------------------------------------------------------
 L("gave", "diya", "diye", "dia", "die", "di", "gave", "given", "give", "gifted", "दिया", "दिये", "दिए", "दी");
@@ -64,7 +66,17 @@ L("last", "aakhri", "akhri", "akhiri", "pichla", "pichhla", "pichli", "pichhli",
 L("entry", "entry", "entri", "एंट्री", "एन्ट्री");
 L("kya", "kya", "क्या", "hisaab", "hisab", "हिसाब", "lena", "लेना");
 L("kitna", "kitna", "kitne", "kitni", "कितना", "कितने", "कितनी");
-L("kaun", "kaun", "kon", "kis", "kiska", "kiske", "कौन", "किस", "किसका", "किसके", "which", "who");
+L("kaun", "kaun", "kon", "kis", "kiska", "kiske", "kisne", "kisney", "kinhone", "kinhonne", "कौन", "किस",
+  "किसका", "किसके", "किसने", "किन्होंने", "which", "who", "whom");
+
+// --- Searching the register ------------------------------------------------
+L("show", "dikhao", "dikha", "dikhaiye", "dikhana", "dikhado", "dhundo", "dhundho", "dhoondo", "dhundiye", "khojo",
+  "khoj", "khojiye", "search", "find", "show", "list", "filter", "दिखाओ", "दिखा", "दिखाइए", "दिखाना", "ढूंढो",
+  "ढूँढो", "ढूंढिए", "खोजो", "खोज", "खोजिए", "सर्च", "लिस्ट");
+L("more", "zyada", "jyada", "adhik", "upar", "uper", "oopar", "more", "above", "over", "zyaada", "ज़्यादा",
+  "ज्यादा", "अधिक", "ऊपर");
+L("less", "kam", "kum", "neeche", "niche", "less", "below", "under", "कम", "नीचे");
+L("goods", "saamaan", "samaan", "saman", "items", "सामान", "सामाना");
 L("batao", "batao", "bataiye", "bata", "batana", "tell", "बताओ", "बताइए", "बता", "बताना");
 L("dena", "dena", "dene", "dein", "denge", "dun", "doon", "chahiye", "owe", "देना", "देने", "दें", "देंगे",
   "दूं", "दूँ", "चाहिए");

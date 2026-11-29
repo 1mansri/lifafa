@@ -1,18 +1,18 @@
-// Speech to text through the Wispr Flow API, used when the server has a key.
+// Speech to text through Sarvam's Saaras model, used when the server has a
+// SARVAM_API_KEY.
 //
 // The browser records with MediaRecorder (webm/opus), then we decode and
-// resample to the 16 kHz mono 16-bit WAV that Wispr's REST endpoint expects,
-// and send it to our own /api/transcribe route, which holds the key.
+// resample to a 16 kHz mono 16-bit WAV and send it to our own /api/transcribe
+// route, which holds the key.
 //
-// The register's family names and places are sent as Wispr's
-// "dictionary_context", so names the desk has heard before are recognised
-// and spelled the same way next time.
+// The register's family names and places go along as Sarvam's "keyterms", so
+// names the desk has heard before are recognised and spelled the same way next time.
 
 export type Recorder = { stop: () => Promise<string>; stream: MediaStream };
 
 const TARGET_RATE = 16000;
 
-export async function startWisprRecording(dictionary: string[], language: string[]): Promise<Recorder> {
+export async function startRecording(dictionary: string[], lang: "hi-IN" | "en-IN"): Promise<Recorder> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const recorder = new MediaRecorder(stream);
   const chunks: Blob[] = [];
@@ -33,10 +33,10 @@ export async function startWisprRecording(dictionary: string[], language: string
             const res = await fetch("/api/transcribe", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ audio: toBase64(wav), dictionary, language }),
+              body: JSON.stringify({ audio: toBase64(wav), dictionary, lang }),
             });
             const data = (await res.json()) as { text?: string; error?: string };
-            if (!res.ok) throw new Error(data.error ?? `Transcription failed (${res.status})`);
+            if (!res.ok) throw new Error(data.error ?? `Sarvam transcription failed (${res.status})`);
             resolve((data.text ?? "").trim());
           } catch (err) {
             reject(err);

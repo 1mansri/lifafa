@@ -9,7 +9,7 @@
 
 import { relationHindi } from "./lexicon";
 import { keysMatch, soundKey, titleCase } from "./text";
-import type { Family, Gift, GiverRef, Ledger, Mode, Side, WeddingEvent } from "./types";
+import type { Family, Gift, GiverRef, Ledger, Mode, SearchQuery, Side, WeddingEvent } from "./types";
 
 let counter = 0;
 export function newId(prefix: string): string {
@@ -230,11 +230,104 @@ export function giftsToday(l: Ledger): Gift[] {
   return l.gifts.filter((g) => g.eventId === ev.id).sort((a, b) => b.at - a.at);
 }
 
+/**
+ * The family's most recent gift at an earlier wedding: one other than the wedding
+ * being run now, and not dated after it (when an old wedding is reopened).
+ */
+export function previousGift(l: Ledger, familyId: string, excludeId?: string): Gift | undefined {
+  const now = currentEvent(l);
+  return historyOf(l, familyId).find((g) => {
+    if (g.id === excludeId) return false;
+    const ev = eventOf(l, g.eventId);
+    return ev && ev.id !== now.id && ev.date <= now.date;
+  });
+}
+
+// --- Weddings -----------------------------------------------------------------
+
+/** Start a new wedding at the desk; the others become earlier weddings. */
+export function startWedding(l: Ledger, title: string, date: string): Ledger {
+  const t = title.trim().replace(/\s+/g, " ");
+  const ev: WeddingEvent = { id: newId("ev"), title: t, titleHi: t, date, current: true };
+  return { ...l, events: [...l.events.map((e) => ({ ...e, current: false })), ev], countedCash: undefined };
+}
+
+/** Run another wedding from the register at the desk (to add a late entry to it, say). */
+export function switchWedding(l: Ledger, id: string): Ledger {
+  if (!l.events.some((e) => e.id === id) || currentEvent(l).id === id) return l;
+  return { ...l, events: l.events.map((e) => ({ ...e, current: e.id === id })), countedCash: undefined };
+}
+
+/** The wedding a few spoken words name: "Rohit" finds "Rohit ki shaadi". */
+export function findWedding(l: Ledger, words: string): WeddingEvent | undefined {
+  const q = wordKeys(words);
+  if (!q.length) return undefined;
+  let best: { ev: WeddingEvent; hits: number } | undefined;
+  for (const ev of l.events) {
+    const keys = wordKeys(`${ev.title} ${ev.titleHi}`);
+    const hits = q.filter((k) => keys.some((t) => keysMatch(k, t))).length;
+    if (hits && (!best || hits > best.hits)) best = { ev, hits };
+  }
+  return best?.ev;
+}
+
+export type SearchResult = {
+  gifts: Gift[];
+  /** The wedding the search was limited to. */
+  event?: WeddingEvent;
+  /** A wedding was named but none in the register fits. */
+  noWedding?: boolean;
+  /** The giver actually searched for (a name may have been read as a place). */
+  giver?: GiverRef;
+};
+
+/** Every gift in the register that fits all the filters, newest first. */
+export function searchLedger(l: Ledger, q: SearchQuery): SearchResult {
+  let event: WeddingEvent | undefined;
+  if (q.wedding) {
+    event = findWedding(l, q.wedding);
+    if (!event) return { gifts: [], noWedding: true };
+  } else if (q.today) event = currentEvent(l);
+
+  let giver = q.giver;
+  let families: Set<string> | undefined;
+  if (giver) {
+    let found = matchFamilies(l.families, giver);
+    // "Kanpur se kaun aaya": a lone word read as a name may be a place.
+    if (!found.length && giver.name && !giver.place && !giver.relation && !giver.group) {
+      const asPlace: GiverRef = { place: giver.name };
+      const alt = matchFamilies(l.families, asPlace);
+      if (alt.length) {
+        found = alt;
+        giver = asPlace;
+      }
+    }
+    families = new Set(found.map((c) => c.family.id));
+  }
+
+  const itemKeys = wordKeys(q.item);
+  const gifts = l.gifts.filter((g) => {
+    if (event && g.eventId !== event.id) return false;
+    if (families && !families.has(g.familyId)) return false;
+    if (q.amount !== undefined && g.amount !== q.amount) return false;
+    if (q.min !== undefined && !(g.amount > q.min)) return false;
+    if (q.max !== undefined && !(g.amount > 0 && g.amount < q.max)) return false;
+    if (q.mode === "item" ? !g.item : q.mode && g.mode !== q.mode) return false;
+    if (itemKeys.length) {
+      const have = wordKeys(g.item);
+      if (!itemKeys.some((k) => have.some((h) => keysMatch(k, h)))) return false;
+    }
+    return true;
+  });
+  return { gifts: gifts.sort((a, b) => b.at - a.at), event, giver };
+}
+
 export type Totals = { entries: number; cash: number; upi: number; items: number; total: number };
 
-export function totals(l: Ledger): Totals {
+/** Totals of any set of gifts. */
+export function sumGifts(gifts: Gift[]): Totals {
   const t: Totals = { entries: 0, cash: 0, upi: 0, items: 0, total: 0 };
-  for (const g of giftsToday(l)) {
+  for (const g of gifts) {
     t.entries += 1;
     if (g.mode === "upi") t.upi += g.amount;
     else t.cash += g.amount;
@@ -242,6 +335,11 @@ export function totals(l: Ledger): Totals {
     t.total += g.amount;
   }
   return t;
+}
+
+/** Totals of the wedding being run at the desk. */
+export function totals(l: Ledger): Totals {
+  return sumGifts(giftsToday(l));
 }
 
 // --- Labels -------------------------------------------------------------------

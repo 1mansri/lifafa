@@ -1,26 +1,28 @@
 "use client";
 
 // Everything the desk screen does, without how it looks: speech in (browser
-// or Wispr), the conversation, the register in localStorage, spoken replies.
+// or Sarvam), the conversation, the register in localStorage, spoken replies.
 // The view components only read this state and call these actions, so the
 // look can change freely without touching the voice loop.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deleteEntry, editEntry, handle, type DeskState, type EntryEdit, type Pending, type Reply, type Turn } from "@/lib/desk";
-import { familyOf, eventOf } from "@/lib/ledger";
+import { deleteEntry, editEntry, handle, searchFor, type DeskState, type EntryEdit, type Pending, type Reply, type Turn } from "@/lib/desk";
+import { familyOf, eventOf, startWedding, switchWedding } from "@/lib/ledger";
 import { seedLedger } from "@/lib/seed";
 import { browserSpeechAvailable, listenOnce } from "@/lib/speech/browser";
+import { startRecording, type Recorder } from "@/lib/speech/record";
 import { speak, stopSpeaking } from "@/lib/speech/speak";
-import { startWisprRecording, type Recorder } from "@/lib/speech/wispr";
 import type { Intent, Ledger } from "@/lib/types";
 
 const STORAGE_KEY = "lifafa.ledger.v1";
 const LANG_KEY = "lifafa.lang";
 
-export type Engine = "wispr" | "browser";
+export type Engine = "sarvam" | "browser";
+/** What the next spoken sentence is for: the desk (write, ask, correct) or the register's search box. */
+export type MicTarget = "desk" | "search";
 export type Lang = "hi-IN" | "en-IN";
 export type MicState = "idle" | "listening" | "processing";
-export type Source = "voice" | "typed" | "demo" | "edit";
+export type Source = "voice" | "typed" | "demo" | "edit" | "search";
 export type LogLine = {
   heard: string;
   reply: Reply;
@@ -39,6 +41,8 @@ export const DEMO: { feature: string; featureEn: string; say: string }[] = [
   { feature: "Do Sharma", featureEn: "Two Sharmas", say: "शर्मा जी 2100" },
   { feature: "Jawab", featureEn: "The answer", say: "Lucknow wale" },
   { feature: "Pichhla hisaab", featureEn: "Look up", say: "Bade mama ne kya diya tha?" },
+  { feature: "Khoj", featureEn: "Search", say: "Kanpur wale kaun aaye?" },
+  { feature: "Rakam se khoj", featureEn: "Search by amount", say: "5000 se zyada kisne diya?" },
   { feature: "UPI", featureEn: "UPI", say: "Verma ji 2100 online" },
   { feature: "Saamaan", featureEn: "An item", say: "Gupta ji ne ek saree di" },
   { feature: "Do ek saath", featureEn: "Two at once", say: "Tiwari ji Jhansi wale 501, Das ji 1100" },
@@ -81,9 +85,11 @@ export function useDeskController() {
   const [desk, setDesk] = useState<DeskState>(() => ({ ledger: seedLedger() }));
   const [mounted, setMounted] = useState(false);
   const [lang, setLang] = useState<Lang>("hi-IN");
-  const [wispr, setWispr] = useState<boolean | null>(null);
+  /** Whether the server has a Sarvam key; null until it has answered. */
+  const [sarvam, setSarvam] = useState<boolean | null>(null);
   const [engine, setEngine] = useState<Engine>("browser");
   const [mic, setMic] = useState<MicState>("idle");
+  const [target, setTarget] = useState<MicTarget>("desk");
   const [interim, setInterim] = useState("");
   const [log, setLog] = useState<LogLine[]>([]);
   const [error, setError] = useState("");
@@ -97,6 +103,7 @@ export function useDeskController() {
   const deskRef = useRef(desk);
   const mutedRef = useRef(muted);
   const langRef = useRef(lang);
+  const targetRef = useRef<MicTarget>("desk");
 
   /** Stop the extra stream opened only for the level meter. */
   const stopLevel = useCallback(() => {
@@ -160,11 +167,11 @@ export function useDeskController() {
     setMounted(true);
     fetch("/api/transcribe")
       .then((r) => r.json())
-      .then((d: { wispr?: boolean }) => {
-        setWispr(Boolean(d.wispr));
-        if (d.wispr) setEngine("wispr");
+      .then((d: { sarvam?: boolean }) => {
+        setSarvam(Boolean(d.sarvam));
+        if (d.sarvam) setEngine("sarvam");
       })
-      .catch(() => setWispr(false));
+      .catch(() => setSarvam(false));
   }, []);
 
   useEffect(() => {
@@ -199,6 +206,39 @@ export function useDeskController() {
     [apply],
   );
 
+  /** Search the register (from its search box, by typing or by voice). */
+  const runSearch = useCallback(
+    (text: string, source: Source = "search") => {
+      const heard = text.trim();
+      if (!heard) return;
+      setInterim(heard);
+      apply(searchFor(deskRef.current, heard), heard, source);
+    },
+    [apply],
+  );
+
+  /** A finished spoken sentence goes to whatever the mic was opened for. */
+  const deliver = useCallback(
+    (text: string) => (targetRef.current === "search" ? runSearch(text, "voice") : run(text, "voice")),
+    [run, runSearch],
+  );
+
+  /** Start a new wedding at the desk, or reopen one from the register. */
+  const newWedding = useCallback((title: string, date: string) => {
+    const next = { ledger: startWedding(deskRef.current.ledger, title, date) };
+    deskRef.current = next;
+    setDesk(next);
+    setLog([]);
+    setInterim("");
+  }, []);
+  const openWedding = useCallback((id: string) => {
+    const next = { ledger: switchWedding(deskRef.current.ledger, id) };
+    deskRef.current = next;
+    setDesk(next);
+    setLog([]);
+    setInterim("");
+  }, []);
+
   /** Change any entry by hand (who, how much, how). */
   const edit = useCallback(
     (id: string, e: EntryEdit) => apply(editEntry(deskRef.current, id, e), [e.name, e.place].filter(Boolean).join(", "), "edit"),
@@ -221,7 +261,7 @@ export function useDeskController() {
     return [...words];
   }, [desk.ledger.families]);
 
-  const toggleMic = useCallback(async () => {
+  const toggle = useCallback(async (want: MicTarget) => {
     if (busyRef.current) return;
     setError("");
     stopSpeaking();
@@ -243,10 +283,10 @@ export function useDeskController() {
       setMic("processing");
       try {
         const text = await rec.stop();
-        if (text) run(text, "voice");
+        if (text) deliver(text);
         else setError("Kuch sunai nahi diya");
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Wispr failed");
+        setError(err instanceof Error ? err.message : "Sarvam failed");
         setEngine("browser");
       } finally {
         busyRef.current = false;
@@ -262,10 +302,13 @@ export function useDeskController() {
       return;
     }
 
-    if (engine === "wispr") {
+    targetRef.current = want;
+    setTarget(want);
+
+    if (engine !== "browser") {
       busyRef.current = true;
       try {
-        const rec = await startWisprRecording(dictionary, lang === "hi-IN" ? ["hi", "en"] : ["en", "hi"]);
+        const rec = await startRecording(dictionary, lang);
         recRef.current = rec;
         setStream(rec.stream);
         setInterim("");
@@ -303,7 +346,7 @@ export function useDeskController() {
     }
     const stop = listenOnce(lang, {
       onInterim: setInterim,
-      onFinal: (t) => run(t, "voice"),
+      onFinal: deliver,
       onError: setError,
       onEnd: () => {
         sessionRef.current++;
@@ -313,7 +356,10 @@ export function useDeskController() {
       },
     });
     if (session === sessionRef.current) stopRef.current = stop;
-  }, [mic, engine, dictionary, lang, run, stopLevel]);
+  }, [mic, engine, dictionary, lang, deliver, stopLevel]);
+
+  const toggleMic = useCallback(() => toggle("desk"), [toggle]);
+  const toggleSearchMic = useCallback(() => toggle("search"), [toggle]);
 
   const [demoIndex, setDemoIndex] = useState(0);
   const runDemo = useCallback(
@@ -357,10 +403,11 @@ export function useDeskController() {
     mounted,
     lang,
     setLang: chooseLang,
-    wispr,
+    sarvam,
     engine,
     setEngine,
     mic,
+    target,
     interim,
     log,
     latest: log[0],
@@ -371,12 +418,16 @@ export function useDeskController() {
     noMic,
     insecure,
     run,
+    runSearch,
+    newWedding,
+    openWedding,
     edit,
     remove,
     runDemo,
     demoIndex,
     setDemoIndex,
     toggleMic,
+    toggleSearchMic,
     reset,
     download,
     replay: voice,

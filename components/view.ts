@@ -1,7 +1,7 @@
 // Small read-only helpers the view uses to turn register data into labels.
 
 import { conceptOf } from "@/lib/lexicon";
-import { eventOf, familyOf, historyOf } from "@/lib/ledger";
+import { familyOf, previousGift } from "@/lib/ledger";
 import { findNumbers } from "@/lib/numbers";
 import { hasDevanagari, keysMatch, soundKey, tokenize, titleCase } from "@/lib/text";
 import type { Family, Gift, GiverRef, Intent, Ledger } from "@/lib/types";
@@ -38,7 +38,7 @@ export function modeLabel(mode: Gift["mode"]): string {
 
 /** The most recent gift from an earlier wedding, if any. */
 export function lastTimeGift(l: Ledger, familyId: string): Gift | undefined {
-  return historyOf(l, familyId).find((g) => !eventOf(l, g.eventId)?.current);
+  return previousGift(l, familyId);
 }
 
 export function monthYear(date: string): string {
@@ -117,10 +117,12 @@ export type HeardToken = { text: string; role: Role };
 export function heardWithRoles(heard: string, intent: Intent | undefined): HeardToken[] {
   const tokens = tokenize(heard);
   const roles: Role[] = tokens.map(() => null);
-  if (!intent || !("giver" in intent || "amount" in intent)) return tokens.map((t) => ({ text: t.raw, role: null }));
+  if (!intent || !("giver" in intent || "amount" in intent || intent.kind === "search")) return tokens.map((t) => ({ text: t.raw, role: null }));
 
-  const giver = "giver" in intent ? intent.giver : undefined;
-  const amount = intent.kind === "add" || intent.kind === "correct" ? intent.amount : intent.kind === "count" ? intent.amount : undefined;
+  const q = intent.kind === "search" ? intent.query : undefined;
+  const giver = "giver" in intent ? intent.giver : q?.giver;
+  const amount =
+    intent.kind === "add" || intent.kind === "correct" || intent.kind === "count" ? intent.amount : (q?.amount ?? q?.min ?? q?.max);
 
   if (amount !== undefined) {
     for (const span of findNumbers(tokens)) {

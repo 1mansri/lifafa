@@ -19,16 +19,17 @@ import {
   Mic as MicIcon,
   Pencil,
   Plus,
+  Search,
   Smartphone,
   Undo2,
   Volume2,
   Wallet,
 } from "lucide-react";
 import type { Pending } from "@/lib/desk";
-import { eventOf, familyOf, historyOf, totals } from "@/lib/ledger";
+import { eventOf, familyOf, findWedding, historyOf, sumGifts, totals } from "@/lib/ledger";
 import { formatRupees } from "@/lib/numbers";
-import type { Family, Gift as GiftT, GiverRef, Intent, Ledger } from "@/lib/types";
-import { modeText, useT, useUi, type Strings } from "./i18n";
+import type { Family, Gift as GiftT, GiverRef, Intent, Ledger, SearchQuery } from "@/lib/types";
+import { modeText, SEARCH_EXAMPLES, useT, useUi, type Strings, type UiLang } from "./i18n";
 import type { DeskController, LogLine } from "./useDeskController";
 import {
   cap,
@@ -461,6 +462,132 @@ function Ghost() {
   );
 }
 
+// ---------------------------------------------------------------- search
+
+/** The filters of a search as short chips: "Kanpur wale", "₹5,000 se zyada", "UPI", "Rohit ki shaadi". */
+export function searchChips(t: Strings, ui: UiLang, l: Ledger, q: SearchQuery): { text: string; scope?: boolean }[] {
+  const out: { text: string; scope?: boolean }[] = [];
+  const g = q.giver;
+  if (g?.name || g?.relation) out.push({ text: whoLabel({ name: g.name, relation: g.relation }) });
+  if (g?.place || g?.group) out.push({ text: `${g.place ?? g.group} wale` });
+  if (q.amount !== undefined) out.push({ text: formatRupees(q.amount) });
+  const cmp = (word: string, n: number) => (ui === "en" ? `${word} ${formatRupees(n)}` : `${formatRupees(n)} ${word}`);
+  if (q.min !== undefined) out.push({ text: cmp(t.over, q.min) });
+  if (q.max !== undefined) out.push({ text: cmp(t.under, q.max) });
+  if (q.mode) out.push({ text: modeText(t, q.mode) });
+  if (q.item) out.push({ text: cap(q.item) });
+  if (q.wedding) out.push({ text: findWedding(l, q.wedding)?.title ?? `${q.wedding}?`, scope: true });
+  else if (q.today) out.push({ text: t.today, scope: true });
+  else out.push({ text: t.allWeddings, scope: true });
+  return out;
+}
+
+export function FilterChips({ chips }: { chips: { text: string; scope?: boolean }[] }) {
+  return (
+    <p className={s.fChips}>
+      {chips.map((ch, i) => (
+        <span key={i} className={cx(s.fChip, ch.scope && s.fScope)} lang={hasHindi(ch.text) ? "hi" : undefined}>
+          {ch.text}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Found entries with the wedding each was given at. */
+export function FoundList({ l, gifts, limit }: { l: Ledger; gifts: GiftT[]; limit?: number }) {
+  const t = useT();
+  return (
+    <ul className={s.compact}>
+      {gifts.slice(0, limit ?? gifts.length).map((g) => {
+        const f = familyFor(l, g);
+        const ev = eventOf(l, g.eventId);
+        const where = whereField(f).value;
+        return (
+          <li key={g.id}>
+            <span className={s.tile} title={modeText(t, g.mode)}>
+              <ModeIcon mode={g.mode} />
+            </span>
+            <span className={s.cmpWho}>
+              <b lang={hasHindi(whoLabel(f)) ? "hi" : undefined}>
+                {whoLabel(f)}
+                {where && <span className={s.cmpWhere}>, {where}</span>}
+              </b>
+              <small>
+                {ev?.current ? `${t.today}, ${ev.title}` : ev ? `${ev.title}, ${monthYear(ev.date)}` : ""}
+              </small>
+            </span>
+            <span className={cx(s.cmpAmt, "num")}>
+              {g.amount ? formatRupees(g.amount) : cap(g.item)}
+              {g.amount && g.item ? <small className={s.plusItem}>+ {cap(g.item)}</small> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function SearchExamples({ c, label }: { c: DeskController; label?: boolean }) {
+  const t = useT();
+  return (
+    <div className={s.examples}>
+      {label && <span className={s.exK}>{t.askLike}</span>}
+      {SEARCH_EXAMPLES.map((ex) => (
+        <button
+          key={ex}
+          type="button"
+          className={s.exChip}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => c.runSearch(ex, "demo")}
+        >
+          <Search size={14} aria-hidden="true" />
+          <span>{ex}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SearchSlip({ c, line, onSeeList }: { c: DeskController; line: LogLine; onSeeList?: () => void }) {
+  const t = useT();
+  const ui = useUi();
+  const l = c.ledger;
+  const intent = line.intents[0];
+  const q: SearchQuery = intent?.kind === "search" ? intent.query : {};
+  const found = giftsByIds(l, line.reply.found);
+  const sum = sumGifts(found);
+  const fams = new Set(found.map((g) => g.familyId)).size;
+  const empty = Object.keys(q).length === 0;
+  return (
+    <Slip
+      head={
+        <>
+          <Chip tone={found.length || empty ? "info" : "warn"} icon={<Search size={16} aria-hidden="true" />}>
+            {t.search}
+          </Chip>
+          {!empty && <span className={s.slipTime}>{found.length ? t.found(found.length, fams) : t.noneFound}</span>}
+        </>
+      }
+      foot={<Reply c={c} line={line} mode="full" />}
+    >
+      {!empty && <FilterChips chips={searchChips(t, ui, l, q)} />}
+      {found.length > 0 && sum.total > 0 && <p className={cx(s.bigFigure, s.foundTotal, "num")}>{formatRupees(sum.total)}</p>}
+      {found.length > 0 && <FoundList l={l} gifts={found} limit={3} />}
+      {found.length > 0 && onSeeList && (
+        <button className={cx(s.btnLine, s.seeList)} onClick={onSeeList}>
+          <span>
+            {t.seeList}
+            {found.length > 3 ? ` (+${found.length - 3})` : ""}
+          </span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      )}
+      {(empty || !found.length) && <SearchExamples c={c} label />}
+    </Slip>
+  );
+}
+
 // ---------------------------------------------------------------- the question
 
 function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pending: Pending }) {
@@ -558,13 +685,14 @@ function AskCard({ c, line, pending }: { c: DeskController; line: LogLine; pendi
 
 // ---------------------------------------------------------------- the turn
 
-export function TurnBody({ c, onEdit }: { c: DeskController; onEdit?: OnEdit }) {
+export function TurnBody({ c, onEdit, onSeeList }: { c: DeskController; onEdit?: OnEdit; onSeeList?: () => void }) {
   const t = useT();
   const l = c.ledger;
   const line = c.latest;
   if (!line) return <Ghost />;
 
   const intent: Intent = line.intents[0] ?? { kind: "unknown" };
+  if (intent.kind === "search") return <SearchSlip c={c} line={line} onSeeList={onSeeList} />;
   const tone = line.reply.tone;
   const pending = c.pending;
   const tagged = heardRoles(line);

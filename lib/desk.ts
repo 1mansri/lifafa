@@ -17,16 +17,21 @@ import {
   labelHi,
   makeFamily,
   matchFamilies,
+  previousGift,
   regiftTo,
   removeGift,
   resolveFamily,
+  searchLedger,
+  sumGifts,
   totals,
   updateGift,
   upsertFamily,
 } from "./ledger";
+import { relationHindi } from "./lexicon";
 import { formatRupees, toHindiWords } from "./numbers";
 import { giverIsEmpty, parseAll } from "./parse";
-import type { Family, Gift, GiverRef, Intent, Ledger, Mode, Side } from "./types";
+import { titleCase } from "./text";
+import type { Family, Gift, GiverRef, Intent, Ledger, Mode, SearchQuery, Side } from "./types";
 
 type AddDraft = { giver: GiverRef; amount?: number; mode: Mode; item?: string; side?: Side; heard: string };
 
@@ -52,6 +57,8 @@ export type Reply = {
   giftIds?: string[];
   /** A family whose history should be shown. */
   familyId?: string;
+  /** The entries a search found, newest first. */
+  found?: string[];
 };
 
 export type Turn = { state: DeskState; reply: Reply; intents: Intent[] };
@@ -73,7 +80,7 @@ function describeGift(g: { amount: number; mode: Mode; item?: string }): { en: s
 }
 
 function lastTime(l: Ledger, familyId: string, excludeId?: string): Gift | undefined {
-  return historyOf(l, familyId).find((g) => g.id !== excludeId && !eventOf(l, g.eventId)?.current);
+  return previousGift(l, familyId, excludeId);
 }
 
 function commit(state: DeskState, draft: AddDraft, family: Family, isNew: boolean): Turn {
@@ -182,6 +189,137 @@ function tryLookup(state: DeskState, draft: AddDraft): Turn {
   };
 }
 
+// --- Searching the register by voice ------------------------------------------
+
+/** "Sharma ji, Kanpur wale" / "Kanpur wale" / "Bade mama ji": a giver as said, for English replies. */
+function giverEn(g: GiverRef): string {
+  const rel = g.relation ? g.relation.split(" ").map(titleCase).join(" ") : "";
+  const who = g.name && rel ? `${g.name} ${rel.toLowerCase()}` : g.name ? `${g.name} ji` : rel ? `${rel} ji` : "";
+  const where = g.place ? `${g.place} wale` : g.group ? `${g.group} wale` : "";
+  return [who, where].filter(Boolean).join(", ");
+}
+
+function giverHi(g: GiverRef): string {
+  const rel = g.relation ? relationHindi(g.relation) : "";
+  const who = g.name && rel ? `${g.name} ${rel}` : g.name ? `${g.name} जी` : rel ? `${rel} जी` : "";
+  const where = g.place ? `${g.place} वाले` : g.group ? `${g.group} वाले` : "";
+  return [who, where].filter(Boolean).join(" ");
+}
+
+/** What was searched for, in words: "Kanpur wale, over ₹5,000, UPI". */
+function searchLabel(q: SearchQuery, giver: GiverRef | undefined, eventTitle?: { en: string; hi: string }) {
+  const en: string[] = [];
+  const hi: string[] = [];
+  if (giver && !giverIsEmpty(giver)) {
+    en.push(giverEn(giver));
+    hi.push(giverHi(giver));
+  }
+  if (q.amount !== undefined) {
+    en.push(formatRupees(q.amount));
+    hi.push(toHindiWords(q.amount));
+  }
+  if (q.min !== undefined) {
+    en.push(`over ${formatRupees(q.min)}`);
+    hi.push(`${toHindiWords(q.min)} से ज़्यादा`);
+  }
+  if (q.max !== undefined) {
+    en.push(`under ${formatRupees(q.max)}`);
+    hi.push(`${toHindiWords(q.max)} से कम`);
+  }
+  if (q.mode) {
+    en.push(q.mode === "upi" ? "UPI" : q.mode === "item" ? "items" : "cash");
+    hi.push(q.mode === "upi" ? "यूपीआई" : q.mode === "item" ? "सामान" : "कैश");
+  }
+  if (q.item) {
+    en.push(q.item);
+    hi.push(q.item);
+  }
+  if (eventTitle) {
+    en.push(`at ${eventTitle.en}`);
+    hi.push(`${eventTitle.hi} में`);
+  }
+  return { en: en.join(", "), hi: hi.join(", ") };
+}
+
+const SEARCH_HELP: Reply = {
+  text: 'Say what to look for: "Kanpur wale kaun aaye?", "5000 se zyada kisne diya?" or "UPI wale dikhao".',
+  say: "बताइए किसे ढूंढना है। जैसे, कानपुर वाले कौन आए, या पाँच हज़ार से ज़्यादा किसने दिया।",
+  tone: "info",
+};
+
+function searchReply(state: DeskState, q: SearchQuery): Turn {
+  const l = state.ledger;
+  const s: DeskState = { ...state, pending: undefined };
+  const empty = !q.giver && q.amount === undefined && q.min === undefined && q.max === undefined && !q.mode && !q.item && !q.wedding && !q.today;
+  if (empty) return { state: s, reply: SEARCH_HELP, intents: [] };
+
+  const r = searchLedger(l, q);
+  if (r.noWedding) {
+    return {
+      state: s,
+      reply: {
+        text: `No wedding called "${q.wedding}" in the register.`,
+        say: `${q.wedding} की शादी रजिस्टर में नहीं मिली।`,
+        tone: "warn",
+        found: [],
+      },
+      intents: [],
+    };
+  }
+  const label = searchLabel(q, r.giver, r.event ? { en: r.event.title, hi: r.event.titleHi } : undefined);
+  const found = r.gifts.map((g) => g.id);
+  if (!r.gifts.length) {
+    return {
+      state: s,
+      reply: { text: `No entries for ${label.en}.`, say: `${label.hi}: कोई एंट्री नहीं मिली।`, tone: "info", found },
+      intents: [],
+    };
+  }
+
+  // One entry: read it out in full.
+  if (r.gifts.length === 1) {
+    const g = r.gifts[0];
+    const f = familyOf(l, g.familyId);
+    const ev = eventOf(l, g.eventId);
+    const d = describeGift(g);
+    const who = f ? labelEn(f) : "";
+    const whoHi = f ? labelHi(f) : "";
+    return {
+      state: s,
+      reply: {
+        text: ev?.current ? `${who} gave ${d.en} today.` : `${who} gave ${d.en} at ${ev?.title}.`,
+        say: ev?.current ? `${whoHi} ने आज ${d.hi} दिए हैं।` : `${whoHi} ने ${ev?.titleHi} में ${d.hi} दिए थे।`,
+        tone: "info",
+        found,
+      },
+      intents: [],
+    };
+  }
+
+  const t = sumGifts(r.gifts);
+  const famIds = [...new Set(r.gifts.map((g) => g.familyId))];
+  const fams = famIds.map((id) => familyOf(l, id)).filter(Boolean) as Family[];
+  const n = r.gifts.length;
+  const fn = fams.length;
+  let text = `${label.en}: ${n} entries from ${fn} ${fn === 1 ? "family" : "families"}`;
+  let say = `${label.hi}: ${fn} परिवार, ${n} एंट्री`;
+  if (t.total) {
+    text += `, ${formatRupees(t.total)} in all.`;
+    say += `, कुल ${rupeesHi(t.total)}।`;
+  } else {
+    text += ".";
+    say += "।";
+  }
+  // A few families: name them, so the answer is complete by ear.
+  if (fn <= 3) {
+    text += ` ${fams.map((f) => labelEn(f)).join("; ")}.`;
+    say += ` ${fams.map((f) => labelHi(f)).join(", ")}।`;
+  }
+  return { state: s, reply: { text: cap1(text), say, tone: "info", found }, intents: [] };
+}
+
+const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 function lastGift(state: DeskState): Gift | undefined {
   const l = state.ledger;
   return l.gifts.find((g) => g.id === state.lastGiftId) ?? giftsToday(l)[0];
@@ -253,7 +391,7 @@ function undo(state: DeskState): Turn {
 function totalReply(state: DeskState): Reply {
   const t = totals(state.ledger);
   return {
-    text: `${t.entries} entries today. Cash ${formatRupees(t.cash)}, UPI ${formatRupees(t.upi)}. Total ${formatRupees(t.total)}.`,
+    text: `${t.entries} ${t.entries === 1 ? "entry" : "entries"} today. Cash ${formatRupees(t.cash)}, UPI ${formatRupees(t.upi)}. Total ${formatRupees(t.total)}.`,
     say: `आज ${t.entries} एंट्री। कैश ${rupeesHi(t.cash)}${t.upi ? `, यूपीआई ${rupeesHi(t.upi)}` : ""}। कुल ${rupeesHi(t.total)}।`,
     tone: "info",
   };
@@ -386,6 +524,8 @@ export function handle(state: DeskState, utterance: string): Turn {
     }
     case "lookup":
       return { ...tryLookup(s, { giver: first.giver, mode: "cash", heard }), intents };
+    case "search":
+      return { ...searchReply(s, first.query), intents };
     case "correct":
       return { ...correct(s, first), intents };
     case "undo":
@@ -415,6 +555,25 @@ export function handle(state: DeskState, utterance: string): Turn {
         intents,
       };
   }
+}
+
+/**
+ * The register's search box: whatever is said or typed there is a search,
+ * so "Sharma", "2100" or "UPI" alone find entries instead of writing one.
+ */
+export function searchFor(state: DeskState, utterance: string): Turn {
+  const heard = utterance.trim();
+  let intent = parseAll(`${heard} dikhao`)[0];
+  if (intent.kind !== "search") {
+    const plain = parseAll(heard)[0];
+    const query: SearchQuery = {};
+    if ((plain.kind === "add" || plain.kind === "lookup" || plain.kind === "correct") && plain.giver && !giverIsEmpty(plain.giver)) query.giver = plain.giver;
+    if ((plain.kind === "add" || plain.kind === "correct") && plain.amount !== undefined) query.amount = plain.amount;
+    if (plain.kind === "add" && plain.item) query.item = plain.item;
+    intent = { kind: "search", query };
+  }
+  const query = intent.kind === "search" ? intent.query : {};
+  return { ...searchReply({ ...state, pending: undefined }, query), intents: [intent] };
 }
 
 // --- Editing by hand -----------------------------------------------------------

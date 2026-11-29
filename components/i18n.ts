@@ -15,11 +15,11 @@ const hi = {
   soundOff: "band",
   engineBrowser: "Browser speech",
   engineChecking: "Speech check ho raha hai",
-  wisprNotSet: "Wispr key not set",
+  keyNotSet: "Sarvam key not set",
 
   micIdle: "Dabaiye aur boliye",
   micListening: "Sun raha hoon",
-  micWispr: "Boliye, phir dabaiye",
+  micRecording: "Boliye, phir dabaiye",
   micProcessing: "Likh raha hoon",
   micAnswer: "Jawab boliye",
   micNone: "Is browser mein mic nahi",
@@ -31,7 +31,7 @@ const hi = {
   micStop: "Sunna band karein",
   errPermission: "Mic ki permission dijiye",
   errBlocked: "Is browser ne speech rok di",
-  errWispr: "Wispr nahi chala, browser speech par",
+  errCloud: "Sarvam nahi chala, browser speech par",
   errNoSpeech: "Kuch sunai nahi diya",
   errNetwork: "Speech ke liye internet chahiye",
   errNoMic: "Mic nahi mila",
@@ -128,6 +128,32 @@ const hi = {
   modeCash: "Cash",
   modeUpi: "UPI",
   modeItem: "Saamaan",
+
+  search: "Khoj",
+  searchLabel: "Register mein khojiye",
+  searchPlaceholder: "Naam, jagah, rakam, UPI…",
+  searchSpeak: "Bolkar khojiye",
+  searchListening: "Boliye, kise dhoondhna hai",
+  searchClear: "Khoj band karein",
+  searchGo: "Khojo",
+  askLike: "Aise poochiye",
+  noneFound: "Kuch nahi mila",
+  allWeddings: "Sab shaadiyan",
+  seeList: "Poori list dekhiye",
+  found: (entries: number, families: number) => `${families} parivar, ${entries} ${entries === 1 ? "entry" : "entries"}`,
+  over: "se zyada",
+  under: "se kam",
+
+  weddings: "Shaadiyan",
+  weddingsHint: "Har shaadi ka register alag. Khoj sab shaadiyon mein hoti hai.",
+  atDesk: "Desk par",
+  changeWedding: "Shaadi badlein",
+  newWedding: "Nayi shaadi",
+  weddingName: "Shaadi ka naam",
+  weddingNamePh: "jaise Aman weds Neha",
+  weddingDate: "Tareekh",
+  startWedding: "Shuru karein",
+  close: "Band karein",
 };
 
 export type Strings = typeof hi;
@@ -139,11 +165,11 @@ const en: Strings = {
   soundOff: "off",
   engineBrowser: "Browser speech",
   engineChecking: "Checking speech",
-  wisprNotSet: "Wispr key not set",
+  keyNotSet: "Sarvam key not set",
 
   micIdle: "Tap and speak",
   micListening: "Listening",
-  micWispr: "Speak, then tap",
+  micRecording: "Speak, then tap",
   micProcessing: "Writing",
   micAnswer: "Say the answer",
   micNone: "No mic in this browser",
@@ -155,7 +181,7 @@ const en: Strings = {
   micStop: "Stop listening",
   errPermission: "Allow the microphone",
   errBlocked: "This browser blocked speech",
-  errWispr: "Wispr failed, using browser speech",
+  errCloud: "Sarvam failed, using browser speech",
   errNoSpeech: "Didn’t hear anything",
   errNetwork: "Speech needs internet",
   errNoMic: "No microphone found",
@@ -252,7 +278,37 @@ const en: Strings = {
   modeCash: "Cash",
   modeUpi: "UPI",
   modeItem: "Item",
+
+  search: "Search",
+  searchLabel: "Search the register",
+  searchPlaceholder: "Name, place, amount, UPI…",
+  searchSpeak: "Search by voice",
+  searchListening: "Say who to look for",
+  searchClear: "Clear search",
+  searchGo: "Search",
+  askLike: "Ask like this",
+  noneFound: "Nothing found",
+  allWeddings: "All weddings",
+  seeList: "See the list",
+  found: (entries: number, families: number) =>
+    `${families} ${families === 1 ? "family" : "families"}, ${entries} ${entries === 1 ? "entry" : "entries"}`,
+  over: "over",
+  under: "under",
+
+  weddings: "Weddings",
+  weddingsHint: "Each wedding has its own register. Search looks across all of them.",
+  atDesk: "At the desk",
+  changeWedding: "Change wedding",
+  newWedding: "New wedding",
+  weddingName: "Wedding name",
+  weddingNamePh: "e.g. Aman weds Neha",
+  weddingDate: "Date",
+  startWedding: "Start",
+  close: "Close",
 };
+
+/** Questions the register answers, shown as tappable examples. Spoken the same in both languages. */
+export const SEARCH_EXAMPLES = ["Kanpur wale kaun aaye?", "5000 se zyada kisne diya?", "UPI wale dikhao", "Rohit ki shaadi mein kisne diya?"];
 
 export const STRINGS: Record<UiLang, Strings> = { hi, en };
 

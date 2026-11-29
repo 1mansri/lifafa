@@ -16,7 +16,7 @@
 import { conceptOf, isVerbStem, isWordDo } from "./lexicon";
 import { findNumbers, type NumberSpan } from "./numbers";
 import { titleCase, tokenize, type Token } from "./text";
-import type { GiverRef, Intent, Mode, Side } from "./types";
+import type { GiverRef, Intent, Mode, SearchQuery, Side } from "./types";
 
 type Tok = Token & {
   c?: string;
@@ -27,7 +27,8 @@ type Tok = Token & {
 };
 
 const FILLER = new Set(["filler", "glue", "aux", "write", "gave", "rupee", "envelope", "wedding", "aur", "ka", "ki",
-  "ke", "ne", "ko", "se", "mein", "taraf", "saath", "entry", "amount", "name", "new", "last", "hua", "people"]);
+  "ke", "ne", "ko", "se", "mein", "taraf", "saath", "entry", "amount", "name", "new", "last", "hua", "people",
+  "today", "show", "goods"]);
 
 const LOOKUP = new Set(["kya", "kitna", "batao", "dena", "kaun"]);
 
@@ -177,6 +178,63 @@ function joinWords(words: string[]): string {
   return words.map(titleCase).join(" ");
 }
 
+/** "Rohit ki shaadi", "Rohit wali shaadi": these open words name a wedding. */
+function namesWedding(toks: Tok[], u: Unit): boolean {
+  if (u.type !== "open") return false;
+  const n = toks[u.end]?.c;
+  return (n === "ki" || n === "ka" || n === "ke" || n === "wale") && toks[u.end + 1]?.c === "wedding";
+}
+
+/** The words naming another wedding, if the sentence has them. */
+function weddingRef(toks: Tok[]): string | undefined {
+  const u = units(toks).list.find((x) => namesWedding(toks, x));
+  return u ? joinWords(u.words) : undefined;
+}
+
+/** "5000 se zyada", "1000 se kam", "more than 5000", "above 5000". */
+function comparison(toks: Tok[], amounts: NumberSpan[]): { min?: number; max?: number; span?: NumberSpan } {
+  const cmpAt = (i: number) => (toks[i]?.c === "more" || toks[i]?.c === "less" ? toks[i].c : undefined);
+  const link = (i: number) => ["se", "ke", "ka", "ki", "glue"].includes(toks[i]?.c ?? "");
+  for (const span of amounts) {
+    const c =
+      cmpAt(span.end) ??
+      (link(span.end) ? cmpAt(span.end + 1) : undefined) ??
+      cmpAt(span.start - 1) ??
+      (link(span.start - 1) ? cmpAt(span.start - 2) : undefined);
+    if (c === "more") return { min: span.value, span };
+    if (c === "less") return { max: span.value, span };
+  }
+  return {};
+}
+
+/**
+ * A question about the whole register rather than one family: "Kanpur wale kaun aaye?",
+ * "2100 kisne diye?", "5000 se zyada kisne diya?", "UPI wale dikhao", "saree kisne di?",
+ * "Rohit ki shaadi mein kisne kitna diya?". "Sharma ji ne kya diya tha?" stays a lookup.
+ */
+function searchIntent(a: Analysis, giver: GiverRef, asks: boolean, has: (c: string) => boolean): Intent | null {
+  const cmp = comparison(a.toks, a.amounts);
+  const wedding = weddingRef(a.toks);
+  const mode: Mode | undefined = has("upi") ? "upi" : has("goods") ? "item" : has("cash") ? "cash" : undefined;
+  const material = a.toks.filter((t) => t.c === "material").map((t) => t.raw);
+  const item = a.item ?? (material.length ? material.join(" ") : undefined);
+  const named = Boolean(giver.name || giver.relation);
+  const about = Boolean(wedding || (!named && (giver.place || giver.group || mode || item)));
+  if (!(has("show") || has("kaun") || cmp.span || (asks && about))) return null;
+
+  const query: SearchQuery = {};
+  if (!giverIsEmpty(giver)) query.giver = giver;
+  const exact = a.amounts.find((s) => s !== cmp.span);
+  if (exact) query.amount = exact.value;
+  if (cmp.min !== undefined) query.min = cmp.min;
+  if (cmp.max !== undefined) query.max = cmp.max;
+  if (mode) query.mode = mode;
+  if (item) query.item = item;
+  if (wedding) query.wedding = wedding;
+  if (has("today")) query.today = true;
+  return { kind: "search", query };
+}
+
 /** Decide which open words are the name, the place, the relation and the group. */
 export function extractGiver(toks: Tok[]): { giver: GiverRef; side?: Side } {
   const { list, side } = units(toks);
@@ -207,8 +265,8 @@ export function extractGiver(toks: Tok[]): { giver: GiverRef; side?: Side } {
     }
 
     const n = next(u);
-    // "Neha ki shaadi mein": a reference to another wedding, not a person.
-    if ((n === "ki" || n === "ka" || n === "ke") && toks[u.end + 1]?.c === "wedding") continue;
+    // "Neha ki shaadi mein", "Neha wali shaadi": a reference to another wedding, not a person.
+    if (namesWedding(toks, u)) continue;
 
     if (n === "wale") {
       let words = u.words;
@@ -264,7 +322,7 @@ function giverWithCorrection(toks: Tok[]): { giver: GiverRef; side?: Side } {
 }
 
 // After an amount, these words still belong to the same entry.
-const TRAILING = new Set(["rupee", "gave", "cash", "upi", "aur", "glue", "aux", "write", "filler", "envelope"]);
+const TRAILING = new Set(["rupee", "gave", "cash", "upi", "aur", "glue", "aux", "write", "filler", "envelope", "today"]);
 
 /** "Sharma ji 1100, Verma ji 2100": several entries in one breath. */
 function splitEntries(toks: Tok[]): Tok[][] {
@@ -337,8 +395,11 @@ export function parseAll(text: string): Intent[] {
   const { giver } = giverWithCorrection(a.toks);
   const asks = toks.some((t) => LOOKUP.has(t.c ?? ""));
 
+  const search = searchIntent(a, giver, asks, has);
+  if (search) return [search];
+
   if (asks && amount === undefined && !giverIsEmpty(giver) && !has("total")) return [{ kind: "lookup", giver }];
-  if ((has("total") || (asks && has("hua"))) && giverIsEmpty(giver)) return [{ kind: "total" }];
+  if ((has("total") || (asks && (has("hua") || has("today")))) && giverIsEmpty(giver)) return [{ kind: "total" }];
   if (asks && amount === undefined && !giverIsEmpty(giver)) return [{ kind: "lookup", giver }];
 
   if (amount !== undefined || a.item) return splitEntries(toks).map(addIntent);

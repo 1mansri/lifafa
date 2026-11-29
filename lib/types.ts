@@ -69,9 +69,28 @@ export type Ledger = {
 
 // --- What the parser understood ------------------------------------------
 
+/** "Kanpur wale kaun aaye?", "5000 se zyada kisne diya?": filters over every wedding in the register. */
+export type SearchQuery = {
+  giver?: GiverRef;
+  /** Exactly this amount. */
+  amount?: number;
+  /** More than this amount. */
+  min?: number;
+  /** Less than this amount. */
+  max?: number;
+  mode?: Mode;
+  /** Words naming a gift item, e.g. "saree". */
+  item?: string;
+  /** Words naming one wedding, e.g. "Rohit" from "Rohit ki shaadi mein". */
+  wedding?: string;
+  /** Only the wedding being run at the desk ("aaj"). */
+  today?: boolean;
+};
+
 export type Intent =
   | { kind: "add"; giver: GiverRef; amount?: number; mode: Mode; item?: string; side?: Side }
   | { kind: "lookup"; giver: GiverRef }
+  | { kind: "search"; query: SearchQuery }
   | { kind: "correct"; giver?: GiverRef; amount?: number; place?: string }
   | { kind: "undo" }
   | { kind: "total" }
