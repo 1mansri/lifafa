@@ -138,7 +138,7 @@ The voice card and the register adapt to their own width (container queries): th
 
 ## Testing
 
-`npm test` runs 35 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, voice search (place, amount ranges, method, item, wedding), separate weddings, complete conversations including the "which Sharma?" question and the end-of-night cash count, and the speech route with no keys and with Sarvam (its network call mocked).
+`npm test` runs 38 tests with Node's built-in test runner: amounts in all forms, extraction in both scripts, matching across scripts and spellings, corrections, multi-entry sentences, voice search (place, amount ranges, method, item, wedding), separate weddings, complete conversations including the "which Sharma?" question and the end-of-night cash count, and the speech route with no keys and with Sarvam (its network call mocked).
 
 ## Limits and next steps
 
@@ -158,4 +158,4 @@ The voice card and the register adapt to their own width (container queries): th
 | Works with no secret keys | Browser speech, local parser, local storage |
 | "Key not set" message | "Sarvam key not set" above the mic; the flow continues with browser speech |
 | `.env.example`, starts without `.env` | Every variable optional |
-| About 300+ lines of own code | About 9,000 lines across lib, components, styles and tests |
+| About 300+ lines of own code | About 9,800 lines across lib, components, styles and tests |

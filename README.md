@@ -22,7 +22,7 @@ Open **http://localhost:3000**. No keys and no `.env` file are needed.
 
 Without Docker: `npm install`, then `npm run dev`.
 
-**Microphone:** browsers allow the mic only on `https://` or `http://localhost`, and speech recognition needs Chrome or Edge (Safari on iPhone). Opening the app on a phone at `http://<laptop-IP>:3000` blocks the mic, and the app says so ("Mic ke liye https chahiye"). For a phone, use an https deployment of the app. Without the mic, use the **demo bar** at the bottom of the voice card ("Chalao" runs the next of 11 scripted sentences) or type a sentence: both run exactly the same pipeline as speech. On a laptop you can also press **Space** to start and stop listening.
+**Microphone:** browsers allow the mic only on `https://` or `http://localhost`, and speech recognition needs Chrome or Edge (Safari on iPhone). Opening the app on a phone at `http://<laptop-IP>:3000` blocks the mic, and the app says so ("Mic ke liye https chahiye"). For a phone, use an https deployment of the app. Without the mic, use the **demo bar** at the bottom of the voice card ("Chalao" runs the next of 13 scripted sentences) or type a sentence: both run exactly the same pipeline as speech. On a laptop you can also press **Space** to start and stop listening.
 
 **हिंदी / English:** switches the whole desk: the labels, the replies on screen and spoken aloud, and the language the recogniser listens for. The choice is remembered.
 
@@ -97,7 +97,7 @@ More detail and the reasons behind each choice: [docs/ARCHITECTURE.md](docs/ARCH
 npm test
 ```
 
-35 tests cover Hindi, English and mixed amounts, name and place extraction in both scripts, family matching, corrections, multi-entry sentences, voice search, separate weddings, complete desk conversations, and the speech route with no keys and with Sarvam (network mocked).
+38 tests cover Hindi, English and mixed amounts, name and place extraction in both scripts, family matching, corrections, multi-entry sentences, voice search, separate weddings, complete desk conversations, and the speech route with no keys and with Sarvam (network mocked).
 
 ## Layout
 
@@ -122,7 +122,7 @@ The register is stored only in this browser (localStorage). There are no account
 
 ## Limits, honestly
 
-- Browser speech recognition needs Chrome or Edge and an internet connection.
+- Browser speech recognition needs Chrome, Edge or Safari and an internet connection; the browser sends the audio to its maker's speech service (Google, Microsoft or Apple).
 - The parser knows the common words of a gift desk; unusual phrasing can be missed. It then says it did not understand and shows an example, rather than guessing.
 - One device, one register. Sharing between family members is the next step.
 
