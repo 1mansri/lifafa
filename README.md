@@ -12,6 +12,8 @@ A year later, the register answers by voice too: *"Kanpur wale kaun aaye?"*, *"5
 
 Built for the Scaler × Wispr "India Runs on Voice" hackathon, Round 2.
 
+**Try it live:** https://lifafa-sable.vercel.app · **Demo video (2:46):** https://youtu.be/MKmcuCzG_ME
+
 ## Run it
 
 ```bash
