@@ -469,7 +469,8 @@ export function searchChips(t: Strings, ui: UiLang, l: Ledger, q: SearchQuery): 
   const out: { text: string; scope?: boolean }[] = [];
   const g = q.giver;
   if (g?.name || g?.relation) out.push({ text: whoLabel({ name: g.name, relation: g.relation }) });
-  if (g?.place || g?.group) out.push({ text: `${g.place ?? g.group} wale` });
+  const where = g?.place ?? g?.group;
+  if (where) out.push({ text: `${where} ${hasHindi(where) ? "वाले" : "wale"}` });
   if (q.amount !== undefined) out.push({ text: formatRupees(q.amount) });
   const cmp = (word: string, n: number) => (ui === "en" ? `${word} ${formatRupees(n)}` : `${formatRupees(n)} ${word}`);
   if (q.min !== undefined) out.push({ text: cmp(t.over, q.min) });

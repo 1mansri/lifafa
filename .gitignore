@@ -45,3 +45,6 @@ next-env.d.ts
 
 # browser test artefacts
 /.playwright-mcp/
+
+# demo video work files (large; not part of the app)
+/demo-video/

@@ -11,7 +11,7 @@ import { familyOf, eventOf, startWedding, switchWedding } from "@/lib/ledger";
 import { seedLedger } from "@/lib/seed";
 import { browserSpeechAvailable, listenOnce } from "@/lib/speech/browser";
 import { startRecording, type Recorder } from "@/lib/speech/record";
-import { speak, stopSpeaking } from "@/lib/speech/speak";
+import { primeAudio, speak, stopSpeaking } from "@/lib/speech/speak";
 import type { Intent, Ledger } from "@/lib/types";
 
 const STORAGE_KEY = "lifafa.ledger.v1";
@@ -104,6 +104,7 @@ export function useDeskController() {
   const mutedRef = useRef(muted);
   const langRef = useRef(lang);
   const targetRef = useRef<MicTarget>("desk");
+  const sarvamRef = useRef(false);
 
   /** Stop the extra stream opened only for the level meter. */
   const stopLevel = useCallback(() => {
@@ -133,10 +134,10 @@ export function useDeskController() {
     langRef.current = lang;
   }, [lang]);
 
-  /** Speak a reply in the desk's language: Hindi says `say`, English says `text`. */
+  /** Speak a reply in the desk's language: Hindi says `say`, English says `text`. Sarvam's voice when its key is set. */
   const voice = useCallback((r: Reply) => {
-    if (langRef.current === "en-IN") speak(r.text, "en");
-    else speak(r.say, "hi");
+    if (langRef.current === "en-IN") speak(r.text, "en", sarvamRef.current);
+    else speak(r.say, "hi", sarvamRef.current);
   }, []);
 
   /** Switch the desk's language (labels, replies, voice, and what the recogniser listens for). */
@@ -169,6 +170,7 @@ export function useDeskController() {
       .then((r) => r.json())
       .then((d: { sarvam?: boolean }) => {
         setSarvam(Boolean(d.sarvam));
+        sarvamRef.current = Boolean(d.sarvam);
         if (d.sarvam) setEngine("sarvam");
       })
       .catch(() => setSarvam(false));
@@ -200,6 +202,7 @@ export function useDeskController() {
     (text: string, source: Source = "typed") => {
       const heard = text.trim();
       if (!heard) return;
+      if (source !== "voice") primeAudio();
       setInterim(heard);
       apply(handle(deskRef.current, heard), heard, source);
     },
@@ -211,6 +214,7 @@ export function useDeskController() {
     (text: string, source: Source = "search") => {
       const heard = text.trim();
       if (!heard) return;
+      if (source !== "voice") primeAudio();
       setInterim(heard);
       apply(searchFor(deskRef.current, heard), heard, source);
     },
@@ -265,6 +269,8 @@ export function useDeskController() {
     if (busyRef.current) return;
     setError("");
     stopSpeaking();
+    // This tap is what lets a phone play the spoken reply that comes back later.
+    primeAudio();
 
     if (mic === "listening") {
       // Stop whichever session is running, whatever engine is selected now.

@@ -65,9 +65,9 @@ The app starts with a sample register from two earlier family weddings, so looku
 | Speech to text | Browser speech recognition (Chrome, Edge, Safari) | Sarvam Saaras v4, called from our server |
 | Name hints | None | Register names and places as `keyterms` (up to 50) |
 | Understanding | On the device, rule-based, no key | Same |
-| Spoken replies | Browser speech synthesis, Hindi or English voice | Same |
+| Spoken replies | Browser speech synthesis, Hindi or English voice | Sarvam Bulbul voice, Hindi or Indian English (browser voice if it fails) |
 
-With Sarvam, the register's own family names and places are sent as keyterms, so a name the desk has heard before is recognised and spelled the same way next time. A switch above the mic picks Sarvam or browser speech; if Sarvam fails, the desk falls back to browser speech.
+Many phones and PCs have no Hindi voice installed, so with a key the replies are also spoken by Sarvam's Bulbul voice (`app/api/speak`). With Sarvam, the register's own family names and places are sent as keyterms, so a name the desk has heard before is recognised and spelled the same way next time. A switch above the mic picks Sarvam or browser speech; if Sarvam fails, the desk falls back to browser speech.
 
 Without a key the app shows "Sarvam key not set" and works normally with browser speech. To enable Sarvam, copy `.env.example` to `.env` and set `SARVAM_API_KEY` (sign up at sarvam.ai; new accounts get free credit, and speech-to-text is billed per second). Sarvam takes up to 30 seconds per clip, plenty for one or two entries.
 
@@ -103,7 +103,8 @@ npm test
 
 ```
 app/page.tsx                 the desk screen
-app/api/transcribe/route.ts  Sarvam proxy (keeps the key on the server)
+app/api/transcribe/route.ts  Sarvam speech-to-text proxy (keeps the key on the server)
+app/api/speak/route.ts       Sarvam voice for spoken replies
 components/Desk.tsx          mic, transcript, reply, register
 lib/text.ts                  script normalisation and sound keys
 lib/numbers.ts               spoken amounts, both directions
